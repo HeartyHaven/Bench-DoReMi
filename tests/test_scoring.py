@@ -138,3 +138,13 @@ def test_rescore_without_arguments_takes_the_published_main_evaluation(monkeypat
     assert a.patches == os.path.join(str(tmp_path), "patches", "main_evaluation") and a.out == "rescored_main_evaluation.json"
     monkeypatch.setenv("DOREMI_OFFLINE", "0"); A.published_main_evaluation(a)
     assert asked[-1] == ("download", "patches")
+
+
+def test_readme_table_is_the_real_output():
+    """The batch table shown in the README is what the code prints for the published GPT-6.2 sol runs."""
+    from doremi import analysis as A
+    from doremi.run import table_text
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    rows = [r for r in A.read_csv(os.path.join(root, "results", "main_evaluation.csv")) if r["editor"] == "GPT-6.2 sol"]
+    t = table_text(rows).splitlines()
+    assert len(rows) == 23 and "\n".join(t[:10] + ["..."] + t[-1:]) in open(os.path.join(root, "README.md")).read()
