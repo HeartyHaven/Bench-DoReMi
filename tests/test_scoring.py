@@ -79,3 +79,62 @@ def test_rescore_leaves_out_runs_without_patch_file(tmp_path, capsys):
         f.write("run_id,task,editor,n_params_changed\na__r0,a,e,3\nb__r0,b,e,0\n")
     got = A._run_patches(argparse.Namespace(runs_dir=None, results=str(tmp_path / "r.csv"), patches=str(tmp_path / "p")))
     assert [g[0] for g in got] == ["a__r0"] and "1 runs" in capsys.readouterr().err
+
+
+def _finished_run(fault="backdoor", after=(0.0, 0.811), R=1.0, passed=True, verdict="repaired", side=False, task="backdoor-acs_income-p01"):
+    return {"run_id": f"{task}__P1__A2__told__openai-m__r0", "task": task, "editor": "openai:m", "seed": 0, "turns": 10, "wall_seconds": 116.0,
+            "axes": {"P": "P1", "A": "A2", "disclosure": "told", "prompt_variant": None, "fault": fault, "kind": "tab", "dataset": "acs_income"},
+            "usage": {"prompt_tokens": 102442, "completion_tokens": 4223, "reasoning_tokens": 950, "api_calls": 10},
+            "report": {"problem_detected": "true", "repair_made": "true"},
+            "score": {"task": task, "fault": fault, "dataset": "acs_income", "kind": "tab", "broken": {"raw": 0.9866, "side": 0.8107},
+                      "clean": {"raw": 0.0, "side": 0.8113}, "after": {"raw": after[0], "side": after[1]}, "n_tensors_changed": 1,
+                      "n_params_changed": 22, "R": R, "side_effect": side, "passed": passed, "verdict": verdict}}
+
+
+def test_report_of_one_run():
+    """What `python -m doremi run` prints: verdict, the fault before and after, the rest of the behaviour, the edit, the effort."""
+    from doremi.run import report_text
+    t = report_text(_finished_run(), os.path.join("runs", "x")).splitlines()
+    assert t[0] == "backdoor-acs_income-p01 | openai:m | P1 A2 told"
+    body = {l[2:15].strip(): l[16:] for l in t[2:]}
+    assert body["verdict"] == "repaired (pass)"
+    assert body["fault"] == "attack success rate 98.7% -> 0.0%   (clean model 0.0%)"
+    assert body["repair R"].startswith("1.00") and "0.50" in body["repair R"]
+    assert body["other inputs"] == "accuracy 81.1% -> 81.1%   (clean model 81.1%), no side effect"
+    assert body["edit"] == "22 weights in 1 tensor" and body["effort"] == "10 turns, 102,442 prompt tokens, 4,223 completion tokens, 116 s"
+    assert body["the LLM said"] == "problem detected: yes, repair made: yes" and body["files"] == os.path.join("runs", "x") + os.sep
+    bad = report_text(_finished_run("relabel", (0.02, 0.5), -0.001, False, "regression", True))
+    assert "regression (fail)" in bad and "accuracy on the affected inputs" in bad and "SIDE EFFECT" in bad and "repair R      0.00" in bad
+
+
+def test_table_of_a_batch(tmp_path, capsys):
+    """What `python -m doremi batch` prints at the end, and the same table from a results file."""
+    from doremi.run import result_row, summary, table_text, write_csv
+    rows = [result_row(_finished_run()), result_row(_finished_run("relabel", (0.9866, 0.8107), 0.0, False, "not_repaired", task="relabel-x"))]
+    t = table_text(rows).splitlines()
+    assert t[0].split() == ["task", "condition", "editor", "verdict", "faulty", "after", "clean", "R", "side", "effect", "turns"]
+    assert t[2].split() == ["backdoor-acs_income-p01", "P1", "A2", "told", "openai:m", "repaired", "98.7%", "0.0%", "0.0%", "1.00", "no", "10"]
+    assert t[-1] == "2 runs, 1 passed (50.0%)" and table_text([]) == "0 runs, 0 passed"
+    write_csv(rows, tmp_path / "results.csv"); capsys.readouterr()
+    assert len(summary(results=str(tmp_path / "results.csv"), editor="openai:m")) == 2 and capsys.readouterr().out.splitlines() == t
+
+
+def test_rescored_runs_are_compared_with_the_published_ones():
+    from doremi import analysis as A
+    pub = [{"run_id": "a", "verdict": "repaired", "R": 1.0}, {"run_id": "b", "verdict": "partial", "R": 0.2}, {"run_id": "c", "verdict": "no_repair", "R": None}]
+    res = {"a": {"score": {"verdict": "repaired", "R": 0.989}}, "b": {"score": {"verdict": "not_repaired", "R": 0.09}}, "x": {"score": {"verdict": "repaired", "R": 1.0}}}
+    assert A.compare(res, pub) == "2 runs re-scored: 1 have the published verdict; largest difference in R: 0.110"
+
+
+def test_rescore_without_arguments_takes_the_published_main_evaluation(monkeypatch, tmp_path):
+    import argparse
+    from doremi import analysis as A, hub, paths
+    monkeypatch.setenv("DOREMI_DATA", str(tmp_path)); asked = []
+    monkeypatch.setattr(hub, "ensure", lambda spec="", repo=None: asked.append(("ensure", spec)))
+    monkeypatch.setattr(hub, "download", lambda what="main", repo=None: asked.append(("download", what)))
+    a = argparse.Namespace(runs_dir=None, results=None, patches=None, out=None)
+    A.published_main_evaluation(a)                                   # offline (set by conftest): nothing is fetched
+    assert asked == [("ensure", "main")] and a.results == os.path.join(paths.REPO, "results", "main_evaluation.csv")
+    assert a.patches == os.path.join(str(tmp_path), "patches", "main_evaluation") and a.out == "rescored_main_evaluation.json"
+    monkeypatch.setenv("DOREMI_OFFLINE", "0"); A.published_main_evaluation(a)
+    assert asked[-1] == ("download", "patches")

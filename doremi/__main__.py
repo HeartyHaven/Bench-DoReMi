@@ -1,8 +1,9 @@
 """Command line.
 
-    python -m doremi run --task T --editor P:M [...]         one run
+    python -m doremi run --task T --editor P:M [...]         one run; prints its report
     python -m doremi batch --editor P:M[,P:M...]             the main evaluation (23 tasks); --config / --tasks for other sets
-    python -m doremi summary [--runs-dir runs] [--csv out.csv]
+    python -m doremi summary [--runs-dir runs] [--csv out.csv]            the table of finished runs
+    python -m doremi summary --results results/main_evaluation.csv [--editor NAME]     the same table for published runs
     python -m doremi score --task T [--patch patch.pt]       score a patch file (no patch = the faulty model itself)
     python -m doremi tasks                                   list the tasks
     python -m doremi providers                               list the API providers and which keys are set
@@ -36,6 +37,7 @@ def main(argv=None):
 
     p = sub.add_parser("run", help="one run"); p.add_argument("--task", required=True); p.add_argument("--editor", default="scripted:noop")
     p.add_argument("--seed", type=int, default=0); _add_condition(p)
+    p.add_argument("--brief", action="store_true", help="print one line instead of the report")
 
     p = sub.add_parser("batch", help="many runs")
     p.add_argument("--config", help="YAML with tasks / P / A / disclosure (configs/main_eval.yaml, configs/info_study.yaml)")
@@ -47,6 +49,8 @@ def main(argv=None):
     p.add_argument("--subsets", action="store_true", help="also report the five random halves used in the paper's tables")
 
     p = sub.add_parser("summary", help="table of finished runs"); p.add_argument("--runs-dir", default="runs"); p.add_argument("--csv")
+    p.add_argument("--results", help="show a results file instead, for example results/main_evaluation.csv")
+    p.add_argument("--editor", help="only the runs of this editor")
     sub.add_parser("tasks", help="list tasks")
     sub.add_parser("providers", help="list providers")
     sub.add_parser("check", help="environment check")
@@ -60,7 +64,12 @@ def main(argv=None):
         from .run import run_one
         from .hub import ensure
         ensure(a.task)
-        r = run_one(a.task, a.P, a.A, a.disclosure, a.editor, a.runs_dir, a.seed, a.max_turns, a.isolation, a.prompt_variant, a.sandbox_cuda)
+        try:
+            paths.task_dir(a.task)
+        except FileNotFoundError as e:                           # one line instead of a traceback
+            raise SystemExit(str(e))
+        r = run_one(a.task, a.P, a.A, a.disclosure, a.editor, a.runs_dir, a.seed, a.max_turns, a.isolation, a.prompt_variant, a.sandbox_cuda,
+                    full_report=not a.brief)
         return 0 if r is not None else 2
     if a.cmd == "batch":
         from .run import batch, resolve_tasks
@@ -94,7 +103,7 @@ def main(argv=None):
         print(json.dumps(res, indent=1)); return 0
     if a.cmd == "summary":
         from .run import summary
-        summary(a.runs_dir, a.csv); return 0
+        summary(a.runs_dir, a.csv, a.results, a.editor); return 0
     if a.cmd == "tasks":
         from .run import task_index
         from .hub import ensure, group, composition

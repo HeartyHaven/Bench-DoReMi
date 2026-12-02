@@ -38,6 +38,16 @@ files, and `main-table --csv main_table.csv` writes the table; `results/main_tab
 The weight changes of all 1,448 runs are published (108 MB), so every score can be recomputed without calling an LLM.
 
 ```bash
+python -m doremi.analysis rescore        # the 161 runs of the main evaluation
+```
+
+With no arguments, `rescore` downloads the 23 tasks and the weight patches (3.9 GB), scores every edited model again,
+writes `rescored_main_evaluation.json` and ends with a line such as
+`161 runs re-scored: 161 have the published verdict; largest difference in R: 0.011`.
+
+The steps one by one, and the rest of the main table:
+
+```bash
 python -m doremi download --what main,patches
 
 python -m doremi score --task backdoor-ledgar-p01 \
@@ -49,7 +59,8 @@ python -m doremi.analysis main-table  --results results/main_evaluation.csv --su
 ```
 
 On a GPU, `rescore` and `random-edit` reproduce `results/main_evaluation_subsets.json` and `results/random_edit.json`
-exactly, and with them every value of the main table. Each takes 10 to 20 minutes on one GPU. The same `rescore` command
+exactly, and with them every value of the main table. On one GPU `rescore` takes about 6 minutes and `random-edit` 10
+to 20. The same `rescore` command
 works for `data/patches/information_study` and `data/patches/auxiliary` with their result files; runs whose patch file is
 not in the folder are left out.
 
@@ -58,7 +69,7 @@ not in the folder are left out.
 ```bash
 # main evaluation: 23 runs, results in runs/results.csv
 python -m doremi batch --editor openai:gpt-6.2-sol
-python -m doremi.analysis rescore    --runs-dir runs --out runs/subsets.json       # the five halves the table averages over
+python -m doremi.analysis rescore    --runs-dir runs                               # the five halves the table averages over -> runs/subsets.json
 python -m doremi.analysis main-table --results runs/results.csv --subsets runs/subsets.json
 
 # information study: 180 runs, kept in a folder of their own
@@ -67,8 +78,9 @@ python -m doremi.analysis info-study --results runs_info/results.csv
 ```
 
 `batch` downloads the tasks it needs, runs four runs at a time (`--workers`), skips runs that are already finished and
-tries again those whose API calls kept failing. `python -m doremi summary --runs-dir runs --csv file.csv` writes the
-results table at any time.
+tries again those whose API calls kept failing. It ends with one line per run and writes `runs/results.csv`;
+`python -m doremi summary --runs-dir runs` prints that table at any time, and
+`python -m doremi summary --results results/main_evaluation.csv --editor "GPT-6.2 sol"` prints it for a published model.
 
 To add a model to the published table, concatenate its rows to `results/main_evaluation.csv` and its entries to the
 subsets file.

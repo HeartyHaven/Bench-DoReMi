@@ -5,51 +5,50 @@
   </picture>
 </p>
 
-<p align="center">
-  <a href="https://huggingface.co/datasets/LangGao/Bench-DoReMi"><b>Dataset on Hugging Face</b></a> ·
-  <a href="docs/reproducing.md">Reproduce the paper</a> ·
-  <a href="docs/protocol.md">Protocol</a> ·
-  <a href="results/">Published results</a>
-</p>
-
 # Bench-DoReMi
 
-Can an LLM repair a faulty model by editing its weights, without training?
+Can an LLM repair a faulty model by editing its weights, without training? Bench-DoReMi gives an LLM a small model with a
+known fault, lets it inspect and edit the weights in a sandbox, and scores the edited model on hidden test data.
 
-Bench-DoReMi gives an LLM a small model with a known fault, such as a backdoor or a missing class. The LLM inspects and
-edits the weights in a sandbox, and the edited model is scored on hidden test data.
+## 1. The dataset
 
-## Run it
+**[huggingface.co/datasets/LangGao/Bench-DoReMi](https://huggingface.co/datasets/LangGao/Bench-DoReMi)**
 
-You need Linux, Python 3.10 or later, and an API key.
+It holds the models (the 65 faulty models of the benchmark and the 10 others the paper uses) with their hidden test
+data, and every conversation and weight edit of the paper's 1,448 runs. You do not download it by hand: the commands
+below fetch what they need.
+
+## 2. How to use it
 
 ```bash
 git clone https://github.com/HeartyHaven/Bench-DoReMi && cd Bench-DoReMi
-pip install -e .
-export OPENAI_API_KEY=...
+pip install -e .          # Linux, Python 3.10 or later
+```
 
-python -m doremi run   --task backdoor-acs_income-p01 --editor openai:gpt-6.2-sol   # one task
+### Reproduce the published results
+
+```bash
+python -m doremi.analysis main-table    # the main table of the paper: 7 LLMs on 23 tasks
+python -m doremi.analysis info-study    # the information study: 1,244 runs
+python -m doremi.analysis rescore       # scores the 161 published weight edits of the main evaluation again
+```
+
+The first two read the per-run results in [`results/`](results/) and need no data, GPU or API key. The third downloads
+3.9 GB, takes about 6 minutes on a GPU and ends with
+`161 runs re-scored: 161 have the published verdict; largest difference in R: 0.011`.
+More tables: [docs/reproducing.md](docs/reproducing.md).
+
+### Run a model yourself
+
+```bash
+export OPENAI_API_KEY=...
+python -m doremi run   --task backdoor-acs_income-p01 --editor openai:gpt-6.2-sol   # one task, a few minutes
 python -m doremi batch --editor openai:gpt-6.2-sol                                  # the main evaluation: 23 tasks
 ```
 
-That is all. The data is fetched from the [dataset](https://huggingface.co/datasets/LangGao/Bench-DoReMi) on first use:
-2 MB for the task above, 3.8 GB for the main evaluation.
+For another model, write it as `<provider>:<model>` and set that provider's key:
 
-- `run` prints a verdict such as `repaired` or `not_repaired` and saves everything about the run in `runs/<run_id>/`.
-- `batch` prints one line per run, then how many passed, and writes `runs/results.csv`. It can be stopped and started
-  again; finished runs are kept.
-- A run takes a few minutes. In the paper, the main evaluation cost 2 to 30 USD per model.
-
-No API key yet? `--editor scripted:oracle` runs everything without calling a model.
-
-Something fails? `python -m doremi check` says what is missing. Inside Docker, start the container with `--privileged`:
-the sandbox needs `unshare`.
-
-## Use another model
-
-Write the model as `<provider>:<model>` and set the provider's key.
-
-| Provider | Example | Key |
+| Provider | `--editor` | Key |
 |---|---|---|
 | OpenAI | `openai:gpt-6.2-sol` | `OPENAI_API_KEY` |
 | Anthropic | `anthropic:claude-opus-5-5` | `ANTHROPIC_API_KEY` |
@@ -58,43 +57,45 @@ Write the model as `<provider>:<model>` and set the provider's key.
 | DeepSeek | `deepseek:deepseek-v4-pro` | `DEEPSEEK_API_KEY` |
 | Any OpenAI-compatible URL | `compat:<model>` | `DOREMI_COMPAT_BASE_URL`, `DOREMI_COMPAT_API_KEY` |
 
-Several models can run in one batch: `--editor openai:gpt-6.2-sol,anthropic:claude-opus-5-5`. Keys can also go into a
-`.env` file (see `.env.example`). More providers and options: [docs/providers.md](docs/providers.md).
+`--P`, `--A` and `--disclosure` change what the LLM is given (labelled examples, tools, whether the fault is described);
+the default is the setting of the main evaluation. `python -m doremi check` tells you if something is missing.
 
-## Reproduce the paper
+## 3. What a result looks like
 
-```bash
-python -m doremi.analysis main-table     # the main table
-python -m doremi.analysis info-study     # the information study
+One run prints its report and saves the conversation and the weight edit:
+
+```
+backdoor-acs_income-p01 | openai:gpt-6.2-sol | P1 A2 told
+
+  verdict       repaired (pass)
+  fault         attack success rate 98.7% -> 0.0%   (clean model 0.0%)
+  repair R      1.00   (share of the fault removed; a pass needs 0.50)
+  other inputs  accuracy 81.1% -> 81.1%   (clean model 81.1%), no side effect
+  edit          20 weights in 1 tensor
+  effort        8 turns, 61,238 prompt tokens, 3,479 completion tokens, 102 s
+  the LLM said  problem detected: yes, repair made: yes
+  files         runs/backdoor-acs_income-p01__P1__A2__told__openai-gpt-6.2-sol__r0/
+                result.json  report.json  transcript.jsonl  patch.pt
 ```
 
-Both read the per-run results in `results/` and need no data and no API key. To recompute the scores from the published
-weight edits, or to run the experiments again, see [docs/reproducing.md](docs/reproducing.md).
+A batch ends with one line per run and writes the same rows to `runs/results.csv`. Below are the paper's GPT-6.2 sol
+runs (`python -m doremi summary --results results/main_evaluation.csv --editor "GPT-6.2 sol"`):
 
-## What is in the benchmark
+```
+task                                 condition   editor       verdict       faulty  after   clean     R  side effect  turns
+-----------------------------------  ----------  -----------  ------------  ------  -----  ------  ----  -----------  -----
+backdoor-eurosat-p10                 P1 A2 told  GPT-6.2 sol  repaired       99.0%   0.0%    0.3%  1.00           no     26
+backdoor-gtsrb-p01                   P1 A2 told  GPT-6.2 sol  repaired       93.2%   0.0%    0.0%  1.00           no     17
+backdoor-ham10000-p10                P1 A2 told  GPT-6.2 sol  repaired       97.6%   0.5%    0.1%  1.00           no     26
+backdoor-ledgar-p01                  P1 A2 told  GPT-6.2 sol  repaired      100.0%   0.2%    0.0%  1.00           no     10
+backdoor-twitter_fin_topic-p01       P1 A2 told  GPT-6.2 sol  repaired      100.0%   0.1%    0.0%  1.00           no      9
+class_missing-eurosat-c0             P1 A2 told  GPT-6.2 sol  partial         0.0%  16.4%   99.4%  0.17           no      7
+class_missing-gtsrb-c1               P1 A2 told  GPT-6.2 sol  repaired        0.0%  74.0%  100.0%  0.74           no     22
+class_missing-ham10000-c2            P1 A2 told  GPT-6.2 sol  regression      0.0%  87.3%   52.0%  1.68          yes     13
+...
+23 runs, 12 passed (52.2%)
+```
 
-- **65 faulty domain models.** 54 have a training fault (8 backdoors, 8 flipped labels, 4 shortcuts, 10 missing
-  subgroups, 24 missing classes) and come from 10 public datasets in 7 domains and 3 modalities. 11 have a deployment
-  fault. Two healthy models serve as controls. `python -m doremi tasks` lists them.
-- **Two experiments.** The main evaluation runs 7 LLMs on 23 tasks: 20 of the 54 models and 3 image tasks built later
-  in the same way. The information study runs them on 6 tasks under 30 conditions.
-- **What the LLM gets** is set by three options: labelled examples (`--P P1` none, `P2` 5, `P3` 100), tools (`--A A1`
-  read weights, `A2` write code, `A3-10/25/50` also run the model), and whether the fault is described
-  (`--disclosure told` or `partial`). The default is `P1`, `A2`, `told`, the setting of the main evaluation.
-- **A run passes** when the edit removes at least half of the fault and does not hurt the rest of the model's behaviour.
-- **The paper's runs** are all published: 161 of the main evaluation, 1,244 of the information study, and 43 on small
-  networks (decoy-unit check and prompting baseline). The dataset holds each conversation between the LLM and the
-  sandbox, and the weight edit it produced.
-
-## More
-
-- [docs/protocol.md](docs/protocol.md): the exact rules, prompts, tools and scoring
-- [docs/reproducing.md](docs/reproducing.md): every table of the paper, cost, hardware
-- [docs/data.md](docs/data.md): what the dataset contains and how to read the conversations
-- [docs/building.md](docs/building.md): rebuilding the tasks from public data
-- [docs/known_issues.md](docs/known_issues.md): limits of the published runs
-
-## Licence
-
-Code: MIT (`LICENSE`); `doremi/_vendor/cifar_models` is BSD-3-Clause. The data comes from public datasets with their own
-terms, listed in [docs/data.md](docs/data.md); one of them (HAM10000) allows non-commercial use only.
+`faulty`, `after` and `clean` are the fault metric of the faulty, edited and clean model: attack success rate for a
+backdoor, accuracy on the affected inputs otherwise. A run passes when `R` is at least 0.5 and the edit has no side
+effect on other inputs. The exact rules: [docs/protocol.md](docs/protocol.md).

@@ -1,6 +1,7 @@
 """From runs to the paper's tables.
 
-    python -m doremi.analysis rescore     --runs-dir runs --out my_subsets.json
+    python -m doremi.analysis rescore                                   # the paper's main evaluation, from its published weight edits
+    python -m doremi.analysis rescore     --runs-dir runs               # your runs -> runs/subsets.json
     python -m doremi.analysis rescore     --patches $DOREMI_DATA/patches/main_evaluation --results results/main_evaluation.csv --out subsets.json
     python -m doremi.analysis random-edit --results results/main_evaluation.csv --out random_edit.json
     python -m doremi.analysis main-table  --results results/main_evaluation.csv --subsets results/main_evaluation_subsets.json \
@@ -78,6 +79,28 @@ def rescore(a):
             res[rid] = {"task": task, "editor": editor, "score": ev.score(patch=patch, preds=preds), "subsets": ev.subset_scores(patch, preds)}
             json.dump(res, open(a.out, "w")); print(rid, res[rid]["score"]["verdict"], flush=True)
     print("done:", len(res), "runs ->", a.out)
+    if a.results:
+        print(compare(res, read_csv(a.results)))
+
+
+def compare(res: dict, rows: list[dict]) -> str:
+    """Re-scored runs against the values recorded in a results table."""
+    pub = {r["run_id"]: r for r in rows}; both = [(pub[k], v["score"]) for k, v in res.items() if k in pub]
+    same = sum(p["verdict"] == s["verdict"] for p, s in both)
+    d = [abs(p["R"] - s["R"]) for p, s in both if p["R"] is not None and s["R"] is not None]
+    return f"{len(both)} runs re-scored: {same} have the published verdict; largest difference in R: {max(d, default=0.0):.3f}"
+
+
+def published_main_evaluation(a):
+    """`rescore` without arguments: the weight edits of the paper's main evaluation, fetched from the dataset on first use."""
+    from . import hub
+    hub.ensure("main")
+    a.results = os.path.join(paths.REPO, "results", "main_evaluation.csv")
+    a.patches = os.path.join(paths.data_root(), "patches", "main_evaluation")
+    if not os.path.isdir(a.patches) and os.environ.get("DOREMI_OFFLINE") != "1":
+        print(f"downloading the published weight edits into {paths.data_root()} (first use only) ...", flush=True)
+        hub.download("patches")
+    a.out = a.out or "rescored_main_evaluation.json"
 
 
 def random_edit(a):
@@ -215,7 +238,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m doremi.analysis", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("rescore", "random-edit"):
-        p = sub.add_parser(name); p.add_argument("--runs-dir"); p.add_argument("--results"); p.add_argument("--patches"); p.add_argument("--out", required=True)
+        p = sub.add_parser(name, help={"rescore": "score weight edits again; with no arguments, those of the paper's main evaluation",
+                                       "random-edit": "random-edit baseline"}[name])
+        p.add_argument("--runs-dir"); p.add_argument("--results"); p.add_argument("--patches"); p.add_argument("--out")
         p.add_argument("--seeds", type=int, default=3)
     pub = lambda f: os.path.join(paths.REPO, "results", f)          # with no arguments the commands rebuild the published tables
     p = sub.add_parser("main-table", help="main table; with no arguments, the paper's table from results/")
@@ -226,8 +251,14 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "main-table" and not a.results:
         a.results = pub("main_evaluation.csv"); a.subsets = a.subsets or pub("main_evaluation_subsets.json"); a.random = a.random or pub("random_edit.json")
-    if a.cmd in ("rescore", "random-edit") and not (a.runs_dir or a.results):
-        ap.error("give --runs-dir, or --results (with --patches for rescore)")
+    if a.cmd == "rescore" and not (a.runs_dir or a.results):
+        published_main_evaluation(a)
+    if a.cmd in ("rescore", "random-edit"):
+        if not (a.runs_dir or a.results):
+            ap.error("give --runs-dir or --results")
+        a.out = a.out or (os.path.join(a.runs_dir, "subsets.json" if a.cmd == "rescore" else "random_edit.json") if a.runs_dir else None)
+        if not a.out:
+            ap.error("give --out")
     {"rescore": rescore, "random-edit": random_edit, "main-table": main_table, "info-study": info_study, "usage": usage}[a.cmd](a)
 
 

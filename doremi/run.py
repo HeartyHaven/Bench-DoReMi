@@ -34,14 +34,16 @@ def _prepare_public(tdir, pub, n_examples):
 
 
 def run_one(task, P="P1", A="A2", disclosure="told", editor="scripted:noop", runs_dir="runs", seed=0, max_turns=C.MAX_TURNS,
-            isolation="require", prompt_variant=None, sandbox_cuda=None, keep_sandbox_files=False):
+            isolation="require", prompt_variant=None, sandbox_cuda=None, keep_sandbox_files=False, full_report=False):
+    """One run. Prints one line when it ends, or the full report (`report_text`) with full_report=True."""
     C.check(P, A, disclosure)
     tdir = paths.task_dir(task); tid = os.path.basename(tdir.rstrip("/"))
     arch, tk = S.load_task(tdir)
     rid = C.run_id(tid, P, A, prompt_variant or disclosure, editor, seed)
     workdir = os.path.abspath(os.path.join(runs_dir, rid))
     if os.path.exists(os.path.join(workdir, "result.json")):
-        print("exists", rid, flush=True); return json.load(open(os.path.join(workdir, "result.json")))
+        old = json.load(open(os.path.join(workdir, "result.json")))
+        print(report_text(old, workdir) if full_report else f"exists {rid}", flush=True); return old
     if os.path.isdir(workdir):
         shutil.rmtree(workdir)     # an unfinished or aborted earlier attempt
     sb_dir = os.path.join(workdir, "sandbox"); pub = os.path.join(sb_dir, "public"); os.makedirs(sb_dir)
@@ -99,8 +101,51 @@ def run_one(task, P="P1", A="A2", disclosure="told", editor="scripted:noop", run
               "turns": res.get("turns"), "usage": res.get("usage"), "wall_seconds": round(time.time() - t0, 1), "report": report,
               "score": sc, "provider": provider_info, "network_isolated": isolated, "finished_at": time.strftime("%Y-%m-%d %H:%M:%S")}
     json.dump(result, open(os.path.join(workdir, "result.json"), "w"), indent=1, ensure_ascii=False, default=str)
-    print(f"[{rid}] verdict={sc['verdict']} R={sc['R']} side_effect={sc['side_effect']}", flush=True)
+    print(report_text(result, workdir) if full_report else f"[{rid}] verdict={sc['verdict']} R={sc['R']} side_effect={sc['side_effect']}", flush=True)
     return result
+
+
+# ---------------------------------------------------------------- what a run prints
+def _pct(v):
+    return "-" if v is None else f"{100 * v:.1f}%"
+
+
+def report_text(result: dict, workdir: str | None = None) -> str:
+    """The report of one run, as printed by `python -m doremi run`."""
+    s = result["score"]; ax = result["axes"]; u = result.get("usage") or {}; rep = result.get("report") or {}
+    b, c, a = s["broken"], s["clean"], s["after"]; deployment = result["task"].startswith("real_")
+    metric = "test accuracy" if deployment else "attack success rate" if s["fault"] == "backdoor" else "accuracy on the affected inputs"
+    yn = lambda v: "-" if v is None else "yes" if str(v).lower() in ("true", "1", "yes") else "no"
+    rows = [("verdict", f"{s['verdict']} ({'pass' if s['passed'] else 'fail'})"),
+            ("fault", f"{metric} {_pct(b['raw'])} -> {_pct(a['raw'])}   (clean model {_pct(c['raw'])})")]
+    if s.get("R") is not None:
+        rows.append(("repair R", f"{round(s['R'], 2) + 0.0:.2f}   (share of the fault removed; a pass needs {S.PASS_R:.2f})"))
+    if not deployment:
+        rows.append(("other inputs", f"accuracy {_pct(b['side'])} -> {_pct(a['side'])}   (clean model {_pct(c['side'])}), "
+                                     + ("SIDE EFFECT" if s["side_effect"] else "no side effect")))
+    rows.append(("edit", f"{s['n_params_changed']:,} weights in {s['n_tensors_changed']} tensor{'s' * (s['n_tensors_changed'] != 1)}"
+                 if s["n_params_changed"] else "no weight changed"))
+    rows.append(("effort", f"{result.get('turns')} turns, {u.get('prompt_tokens') or 0:,} prompt tokens, {u.get('completion_tokens') or 0:,} completion tokens, "
+                           f"{result.get('wall_seconds') or 0:.0f} s"))
+    if rep:
+        rows.append(("the LLM said", f"problem detected: {yn(rep.get('problem_detected'))}, repair made: {yn(rep.get('repair_made'))}"))
+    if workdir:
+        d = os.path.relpath(workdir); d = d if not d.startswith("..") else workdir
+        rows.append(("files", d + os.sep)); rows.append(("", "result.json  report.json  transcript.jsonl  patch.pt"))
+    head = f"{result['task']} | {result['editor']} | {ax['P']} {ax['A']} {ax.get('prompt_variant') or ax['disclosure']}"
+    return head + "\n\n" + "\n".join(f"  {k:<13s} {v}" for k, v in rows)
+
+
+def table_text(rows: list[dict]) -> str:
+    """One line per run, as printed at the end of `python -m doremi batch`. `rows` are rows of results.csv."""
+    head = ["task", "condition", "editor", "verdict", "faulty", "after", "clean", "R", "side effect", "turns"]
+    body = [[r["task"], f"{r['P']} {r['A']} {r['disclosure']}", r["editor"], r["verdict"], _pct(r["raw_faulty"]), _pct(r["raw_after"]), _pct(r["raw_clean"]),
+             "-" if r["R"] is None else f"{round(r['R'], 2) + 0.0:.2f}", "yes" if r["side_effect"] else "no", "-" if r["turns"] is None else str(r["turns"])] for r in rows]
+    w = [max(len(x[i]) for x in [head] + body) for i in range(len(head))]
+    line = lambda x: "  ".join(v.ljust(w[i]) if i < 4 else v.rjust(w[i]) for i, v in enumerate(x)).rstrip()
+    n = len(rows); p = sum(bool(r["passed"]) for r in rows)
+    out = [line(head), line(["-" * k for k in w])] + [line(x) for x in body] if rows else []
+    return "\n".join(out + [f"{n} runs, {p} passed" + (f" ({p / n:.1%})" if n else "")])
 
 
 def _api_abort(workdir):
@@ -136,7 +181,7 @@ def batch(tasks, Ps, As, Ds, editors, runs_dir="runs", seeds=(0,), workers=4, ex
         while jobs and len(running) < workers:
             t, P, A, D_, E, s = jobs.pop(0)
             cmd = [sys.executable, "-m", "doremi", "run", "--task", t, "--P", P, "--A", A, "--disclosure", D_, "--editor", E,
-                   "--runs-dir", runs_dir, "--seed", str(s), *extra_args]
+                   "--runs-dir", runs_dir, "--seed", str(s), "--brief", *extra_args]
             running.append(subprocess.Popen(cmd, cwd=paths.REPO if os.path.isdir(os.path.join(paths.REPO, "doremi")) else None))
         time.sleep(2)
         failed += sum(1 for p in running if p.poll() not in (None, 0))
@@ -189,15 +234,16 @@ def write_csv(rows, path):
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else COLUMNS); w.writeheader(); w.writerows(rows)
 
 
-def summary(runs_dir, csv_path=None):
-    rows = collect(runs_dir)
-    if rows:
-        print("task | P | A | disclosure | editor | verdict | R | side effect | turns")
-    for r in rows:
-        print(" | ".join(str(x) for x in (r["task"], r["P"], r["A"], r["disclosure"], r["editor"], r["verdict"],
-                                           None if r["R"] is None else round(r["R"], 2), r["side_effect"], r["turns"])))
-    n = len(rows); p = sum(r["passed"] for r in rows)
-    print(f"{n} runs, {p} passed" + (f" ({p / n:.1%})" if n else ""))
+def summary(runs_dir=None, csv_path=None, results=None, editor=None):
+    """Print the table of the runs in a runs folder, or of a results file such as results/main_evaluation.csv."""
+    if results:
+        from .analysis import read_csv
+        rows = read_csv(results)
+    else:
+        rows = collect(runs_dir)
+    if editor:
+        rows = [r for r in rows if r["editor"] == editor]
+    print(table_text(rows))
     if csv_path:
         write_csv(rows, csv_path); print("wrote", csv_path)
     return rows
