@@ -40,7 +40,7 @@ container with `--privileged` or with a seccomp profile that permits `unshare`.
 ## Quick start
 
 ```bash
-python -m doremi download                                   # the 23 tasks of the main evaluation, 3.5 GB
+python -m doremi download                                   # the 23 tasks of the main evaluation, 3.8 GB
 python -m doremi run --task backdoor-acs_income-p01 --editor scripted:oracle    # no API: checks the pipeline end to end
 
 cp .env.example .env                                        # put your API keys there, or export them

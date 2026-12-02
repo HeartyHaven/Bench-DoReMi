@@ -1,16 +1,16 @@
 # Data
 
 Everything large is in the Hugging Face dataset [`LangGao/Bench-DoReMi`](https://huggingface.co/datasets/LangGao/Bench-DoReMi)
-(12.5 GB). `python -m doremi download` fetches parts of it into `$DOREMI_DATA` (default `./data`).
+(13.4 GB). `python -m doremi download` fetches parts of it into `$DOREMI_DATA` (default `./data`).
 
 | `--what` | Content | Size |
 |---|---|---|
-| `main` (default) | the 23 tasks of the main evaluation, with their test data and clean models | 3.5 GB |
-| `info` | the 6 tasks of the information study | 1.2 GB |
-| `training` | all 57 training-fault tasks | 7.5 GB |
-| `deployment` | the 13 deployment tasks (3.1 GB of it is the translation model) | 4.8 GB |
+| `main` (default) | the 23 tasks of the main evaluation, with their test data and clean models | 3.8 GB |
+| `info` | the 6 tasks of the information study | 1.3 GB |
+| `training` | all 57 training-fault tasks | 8.0 GB |
+| `deployment` | the 13 deployment tasks (3.3 GB of it is the translation model) | 5.1 GB |
 | `small_mlp` | the 34 small-MLP tasks | 10 MB |
-| `all` | every task | 12.3 GB |
+| `all` | every task | 13.2 GB |
 | `trajectories` | editor–sandbox trajectories of all published runs | 0.1 GB |
 | `patches` | weight patches of all published runs | 0.1 GB |
 | `<task id>[,<task id>...]` | single tasks | |

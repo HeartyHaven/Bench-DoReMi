@@ -22,7 +22,7 @@ files and the field of the same name in the trajectories.
 What this means for the results:
 
 - **Main evaluation.** No flagged run passed, so no pass in the main table depends on a gap.
-- **Information study.** Leaving out the 43 flagged runs changes no editor's pass rate by more than 0.6 points
+- **Information study.** Leaving out the 43 flagged runs changes no editor's pass rate by more than 0.7 points
   (`python -m doremi.analysis info-study --results results/information_study.csv --unflagged`). Two passes clearly used
   data outside their condition: Qwen4 Max on `relabel-bloodmnist-p10` at `P1` with `A3-10` and `A3-50` read the 100
   examples while allowed none.

@@ -36,7 +36,7 @@ python -m doremi.analysis usage --results results/main_evaluation.csv
 
 ## 2. Scores from the published weight patches
 
-The weight changes of all 1,583 runs are published (112 MB), so every score can be recomputed without calling an LLM.
+The weight changes of all 1,583 runs are published (110 MB), so every score can be recomputed without calling an LLM.
 
 ```bash
 python -m doremi download --what main
@@ -51,7 +51,9 @@ python -m doremi.analysis main-table  --results results/main_evaluation.csv --su
 ```
 
 On a GPU, `rescore` and `random-edit` reproduce `results/main_evaluation_subsets.json` and `results/random_edit.json`
-exactly, and with them every value of the main table. They took 10 and 18 minutes on one GPU.
+exactly, and with them every value of the main table. Each takes 10 to 20 minutes on one GPU. The same `rescore` command
+works for `data/patches/information_study` and `data/patches/auxiliary` with their result files; runs whose patch file is
+not in the folder are left out.
 
 ## 3. New runs
 
@@ -101,8 +103,16 @@ task. Cached faulty and clean scores are stored per precision
 (`evaluator/base_scores.json` for bfloat16, `base_scores.fp32.json` for float32), so one run never mixes them.
 
 The per-run scores in `results/*.csv` are the ones computed when each run finished. The published runs were scored on
-machines with and without a GPU, so those values are a mix of the two precisions. All 161 verdicts of the main evaluation
-are reproduced by re-scoring in bfloat16; the tables use the re-scored values (`results/main_evaluation_subsets.json`).
+machines with and without a GPU, so those values are a mix of the two precisions. Re-scoring the published patches in
+bfloat16 with this code gives the same verdict for all 1,583 runs:
+
+| Study | Runs | Verdicts that differ | Largest difference in R |
+|---|---|---|---|
+| Main evaluation | 161 | 0 | 0.011 (one run; all others below 0.001) |
+| Information study | 1,244 | 0 | 0 |
+| Auxiliary | 178 | 0 | 0.012 (small MLPs, first scored in float32) |
+
+The main table uses the re-scored values (`results/main_evaluation_subsets.json`).
 
 ## Tests
 
