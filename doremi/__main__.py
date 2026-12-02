@@ -98,7 +98,8 @@ def main(argv=None):
         for name, p in allp.items():
             keys = p.get("key_env", []); keys = [keys] if isinstance(keys, str) else keys
             found = next((k for k in keys if os.environ.get(k)), None)
-            base = os.environ.get(p.get("base_url_env") or f"{name.upper().replace('-', '_')}_BASE_URL") or p.get("base_url") or "(set a base URL)"
+            base = (os.environ.get(p.get("base_url_env") or f"{name.upper().replace('-', '_')}_BASE_URL") or p.get("base_url")
+                    or ("https://api.anthropic.com" if p.get("kind") == "anthropic" else f"(set {p.get('base_url_env', 'a base URL')})"))
             print(f"{name:14s} {p.get('kind', 'openai-compatible'):18s} {base:62s} key: {found or 'missing (' + ' / '.join(keys) + ')'}")
         return 0
     if a.cmd == "check":
