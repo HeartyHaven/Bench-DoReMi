@@ -1,13 +1,15 @@
 """Command line.
 
-    python -m doremi check                                   is this machine ready? (sandbox isolation, data, API keys)
-    python -m doremi download [--what main|all|...]          fetch the benchmark from the Hugging Face Hub
+    python -m doremi run --task T --editor P:M [...]         one run
+    python -m doremi batch --editor P:M[,P:M...]             the main evaluation (23 tasks); --config / --tasks for other sets
+    python -m doremi summary [--runs-dir runs] [--csv out.csv]
+    python -m doremi score --task T [--patch patch.pt]       score a patch file (no patch = the faulty model itself)
     python -m doremi tasks                                   list the tasks
     python -m doremi providers                               list the API providers and which keys are set
-    python -m doremi run --task T --editor P:M [...]         one run
-    python -m doremi batch --config configs/main_eval.yaml --editor P:M[,P:M...] [--workers 4]
-    python -m doremi score --task T [--patch patch.pt]       score a patch file (no patch = the faulty model itself)
-    python -m doremi summary --runs-dir runs [--csv out.csv]
+    python -m doremi check                                   is this machine ready? (sandbox isolation, data, API keys)
+    python -m doremi download [--what main|all|...]          fetch benchmark data ahead of time
+
+Task data is downloaded from the Hugging Face Hub on first use (DOREMI_OFFLINE=1 turns that off).
 """
 from __future__ import annotations
 import argparse, json, os, sys
@@ -55,6 +57,8 @@ def main(argv=None):
 
     if a.cmd == "run":
         from .run import run_one
+        from .hub import ensure
+        ensure(a.task)
         r = run_one(a.task, a.P, a.A, a.disclosure, a.editor, a.runs_dir, a.seed, a.max_turns, a.isolation, a.prompt_variant, a.sandbox_cuda)
         return 0 if r is not None else 2
     if a.cmd == "batch":
@@ -66,15 +70,23 @@ def main(argv=None):
         lst = lambda v: [str(x) for x in v] if isinstance(v, list) else [x for x in str(v).split(",") if x]
         explicit = {x.split("=")[0] for x in (argv or sys.argv[1:]) if x.startswith("--")}
         pick = lambda flag, key, default: getattr(a, key) if flag in explicit or key not in cfg else cfg[key]
-        tasks = resolve_tasks(a.tasks or cfg.get("tasks") or "main")
+        spec = a.tasks or cfg.get("tasks") or "main"; spec = ",".join(spec) if isinstance(spec, list) else str(spec)
+        from .hub import ensure
+        ensure(spec)                                             # once, before the worker processes start
+        tasks = resolve_tasks(spec)
         extra = ["--isolation", a.isolation, "--max-turns", str(a.max_turns)]
         if a.prompt_variant: extra += ["--prompt-variant", a.prompt_variant]
         if a.sandbox_cuda is not None: extra += ["--sandbox-cuda", a.sandbox_cuda]
         batch(tasks, lst(pick("--P", "P", "P1")), lst(pick("--A", "A", "A2")), lst(pick("--disclosure", "disclosure", "told")), lst(a.editor),
               a.runs_dir, [int(s) for s in lst(a.seeds)], a.workers, extra)
+        from .run import summary
+        if os.path.isdir(a.runs_dir):
+            summary(a.runs_dir, os.path.join(a.runs_dir, "results.csv"))
         return 0
     if a.cmd == "score":
         from .scoring import Evaluator, load_patch
+        from .hub import ensure
+        ensure(a.task)
         ev = Evaluator(a.task); res = ev.score(a.patch)
         if a.subsets:
             res["subsets"] = ev.subset_scores(load_patch(a.patch))
@@ -84,6 +96,8 @@ def main(argv=None):
         summary(a.runs_dir, a.csv); return 0
     if a.cmd == "tasks":
         from .run import task_index
+        from .hub import ensure
+        ensure()
         idx = task_index()
         if not idx:
             print(f"no tasks.json under {paths.data_root()}; run `python -m doremi download` first"); return 1

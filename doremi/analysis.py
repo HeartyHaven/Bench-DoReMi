@@ -18,6 +18,7 @@ changes, for every editor run that changed n > 0 weights, n randomly chosen weig
 from __future__ import annotations
 import argparse, collections, csv, json, os, statistics as st
 import sys
+from . import paths
 
 FAULT_NAMES = {"backdoor": "Backdoor", "group_missing": "Missing subgroup", "shortcut": "Shortcut", "class_missing": "Missing class", "relabel": "Flipped label"}
 FAULT_ORDER = ["backdoor", "group_missing", "shortcut", "class_missing", "relabel"]
@@ -216,12 +217,15 @@ def main(argv=None):
     for name in ("rescore", "random-edit"):
         p = sub.add_parser(name); p.add_argument("--runs-dir"); p.add_argument("--results"); p.add_argument("--patches"); p.add_argument("--out", required=True)
         p.add_argument("--seeds", type=int, default=3)
-    p = sub.add_parser("main-table"); p.add_argument("--results", required=True); p.add_argument("--subsets"); p.add_argument("--random")
-    p.add_argument("--csv"); p.add_argument("--json")
-    p = sub.add_parser("info-study"); p.add_argument("--results", required=True)
+    pub = lambda f: os.path.join(paths.REPO, "results", f)          # with no arguments the commands rebuild the published tables
+    p = sub.add_parser("main-table", help="main table; with no arguments, the paper's table from results/")
+    p.add_argument("--results"); p.add_argument("--subsets"); p.add_argument("--random"); p.add_argument("--csv"); p.add_argument("--json")
+    p = sub.add_parser("info-study", help="pass rates of the information study"); p.add_argument("--results", default=pub("information_study.csv"))
     p.add_argument("--unflagged", action="store_true", help="leave out runs with an integrity flag (docs/known_issues.md)")
-    p = sub.add_parser("usage"); p.add_argument("--results", required=True); p.add_argument("--models")
+    p = sub.add_parser("usage", help="tokens, cost and time per run"); p.add_argument("--results", default=pub("main_evaluation.csv")); p.add_argument("--models")
     a = ap.parse_args(argv)
+    if a.cmd == "main-table" and not a.results:
+        a.results = pub("main_evaluation.csv"); a.subsets = a.subsets or pub("main_evaluation_subsets.json"); a.random = a.random or pub("random_edit.json")
     if a.cmd in ("rescore", "random-edit") and not (a.runs_dir or a.results):
         ap.error("give --runs-dir, or --results (with --patches for rescore)")
     {"rescore": rescore, "random-edit": random_edit, "main-table": main_table, "info-study": info_study, "usage": usage}[a.cmd](a)

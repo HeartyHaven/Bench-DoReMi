@@ -192,6 +192,8 @@ def write_csv(rows, path):
 
 def summary(runs_dir, csv_path=None):
     rows = collect(runs_dir)
+    if rows:
+        print("task | P | A | disclosure | editor | verdict | R | side effect | turns")
     for r in rows:
         print(" | ".join(str(x) for x in (r["task"], r["P"], r["A"], r["disclosure"], r["editor"], r["verdict"],
                                            None if r["R"] is None else round(r["R"], 2), r["side_effect"], r["turns"])))

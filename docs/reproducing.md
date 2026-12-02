@@ -21,26 +21,20 @@ faulty, clean and edited model, the number of weights changed, turns, token usag
 No data, GPU or key is needed.
 
 ```bash
-# main table: five-halves means per task and editor, random-edit baseline, pass counts
-python -m doremi.analysis main-table --results results/main_evaluation.csv \
-       --subsets results/main_evaluation_subsets.json --random results/random_edit.json --csv main_table.csv
-
-# information study: pass rate by disclosure, tools, examples and task
-python -m doremi.analysis info-study --results results/information_study.csv
-
-# tokens, cost and time per run
-python -m doremi.analysis usage --results results/main_evaluation.csv
+python -m doremi.analysis main-table     # five-halves means per task and editor, random-edit baseline, pass counts
+python -m doremi.analysis info-study     # pass rate by disclosure, tools, examples and task
+python -m doremi.analysis usage          # tokens, cost and time per run
 ```
 
-`results/main_table.csv` is the output of the first command.
+With no arguments the commands read the files in `results/`. `--results`, `--subsets` and `--random` point them at other
+files, and `main-table --csv main_table.csv` writes the table; `results/main_table.csv` is that output.
 
 ## 2. Scores from the published weight patches
 
 The weight changes of all 1,583 runs are published (110 MB), so every score can be recomputed without calling an LLM.
 
 ```bash
-python -m doremi download --what main
-python -m doremi download --what patches
+python -m doremi download --what main,patches
 
 python -m doremi score --task backdoor-ledgar-p01 \
        --patch data/patches/main_evaluation/backdoor-ledgar-p01__P1__A2__told__gpt-6.2-astra__r0.pt
@@ -58,12 +52,19 @@ not in the folder are left out.
 ## 3. New runs
 
 ```bash
-python -m doremi batch --config configs/main_eval.yaml  --editor openai:gpt-6.2-sol --workers 4     # 23 runs
-python -m doremi batch --config configs/info_study.yaml --editor openai:gpt-6.2-sol --workers 4     # 180 runs
-python -m doremi summary --runs-dir runs --csv my_runs.csv
-python -m doremi.analysis rescore    --runs-dir runs --out my_subsets.json
-python -m doremi.analysis main-table --results my_runs.csv --subsets my_subsets.json
+# main evaluation: 23 runs, results in runs/results.csv
+python -m doremi batch --editor openai:gpt-6.2-sol
+python -m doremi.analysis rescore    --runs-dir runs --out runs/subsets.json       # the five halves the table averages over
+python -m doremi.analysis main-table --results runs/results.csv --subsets runs/subsets.json
+
+# information study: 180 runs, kept in a folder of their own
+python -m doremi batch --config configs/info_study.yaml --editor openai:gpt-6.2-sol --runs-dir runs_info
+python -m doremi.analysis info-study --results runs_info/results.csv
 ```
+
+`batch` downloads the tasks it needs, runs four runs at a time (`--workers`), skips runs that are already finished and
+tries again those whose API calls kept failing. `python -m doremi summary --runs-dir runs --csv file.csv` writes the
+results table at any time.
 
 To add a model to the published table, concatenate its rows to `results/main_evaluation.csv` and its entries to the
 subsets file.

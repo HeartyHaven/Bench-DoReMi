@@ -9,6 +9,7 @@
     python -m doremi download --what info,patches  several of the above, separated by commas
 
 Files go to $DOREMI_DATA (default: ./data). The dataset repository can be changed with --repo or $DOREMI_HF_REPO.
+`run`, `batch` and `score` call `ensure` and so fetch the tasks they need on first use; DOREMI_OFFLINE=1 turns that off.
 """
 from __future__ import annotations
 import json, os
@@ -55,3 +56,47 @@ def download(what: str = "main", repo: str | None = None):
     for t in EXTRAS:
         if f"{t}/**" in patterns:
             print(f"{t} -> {os.path.join(root, t)}")
+
+
+def present(row: dict, root: str) -> bool:
+    """Are the files of one task (and the test data and clean model it shares) on disk?"""
+    t = os.path.join(root, "tasks", row["task"])
+    need = [os.path.join(t, "public", "model.pt"), os.path.join(t, "evaluator", "task.json")]
+    if row["source"] != "deployment":
+        need += [os.path.join(root, "eval_data", row["dataset"], "meta.json"), os.path.join(root, "clean", row["dataset"], "model.pt")]
+    return all(os.path.exists(f) for f in need)
+
+
+def ensure(spec: str = "", repo: str | None = None) -> None:
+    """Download what `spec` (task ids or set names, comma-separated; "" = only the task index) needs and is not on disk."""
+    if os.environ.get("DOREMI_OFFLINE") == "1":
+        return
+    root = paths.data_root(); index_file = os.path.join(root, "tasks.json")
+    names = [t.strip() for t in spec.split(",") if t.strip() and not os.path.isdir(t.strip())]      # a folder path is used as it is
+    if os.path.exists(index_file):
+        index = json.load(open(index_file)); by = {r["task"]: r for r in index}; ids = set()
+        for n in names:
+            if n in SETS:
+                ids |= {r["task"] for r in index if SETS[n](r)}
+            elif n in by:
+                ids.add(n)
+            elif not os.path.isdir(os.path.join(root, "tasks", n)):          # a task built locally may be missing from the index
+                raise SystemExit(f"unknown task '{n}': `python -m doremi tasks` lists the tasks; sets are {', '.join(SETS)}")
+        todo = sorted(t for t in ids if not present(by[t], root))
+        if not todo:
+            return
+        what = ",".join(todo); label = f"{len(todo)} task{'s' * (len(todo) > 1)}"
+    else:
+        what = ",".join(names); label = what or "the task index"
+    print(f"downloading {label} from the Hugging Face Hub into {root} (first use only) ...", flush=True)
+    try:
+        if what:
+            download(what, repo)
+        else:
+            from huggingface_hub import snapshot_download
+            snapshot_download(repo_id=repo or os.environ.get("DOREMI_HF_REPO") or HF_REPO, repo_type="dataset", local_dir=root, allow_patterns=["tasks.json"])
+    except SystemExit:
+        raise
+    except Exception as e:
+        raise SystemExit(f"could not download the benchmark data ({type(e).__name__}: {str(e).splitlines()[0][:200]})\n"
+                         "Check the network, or run `python -m doremi download`, or point DOREMI_DATA at an existing copy.")

@@ -1,7 +1,9 @@
 # Data
 
 Everything large is in the Hugging Face dataset [`LangGao/Bench-DoReMi`](https://huggingface.co/datasets/LangGao/Bench-DoReMi)
-(13.4 GB). `python -m doremi download` fetches parts of it into `$DOREMI_DATA` (default `./data`).
+(13.4 GB). `run`, `batch` and `score` fetch the tasks they need on first use, so no download step is required
+(`DOREMI_OFFLINE=1` turns this off). `python -m doremi download` fetches parts of it ahead of time into `$DOREMI_DATA`
+(default `./data`).
 
 | `--what` | Content | Size |
 |---|---|---|
