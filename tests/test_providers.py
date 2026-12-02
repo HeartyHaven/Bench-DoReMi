@@ -111,3 +111,18 @@ def test_editor_spec(monkeypatch):
     monkeypatch.setenv("DOREMI_COMPAT_BASE_URL", "http://127.0.0.1:1/v1"); monkeypatch.setenv("DOREMI_COMPAT_API_KEY", "k")
     p = make_provider("compat:some-model")
     assert p.describe()["base_url"] == "http://127.0.0.1:1/v1" and "k" not in json.dumps(p.describe()).replace("kind", "")
+
+
+def test_download_patterns():
+    from doremi.hub import patterns_for
+    index = [{"task": "a", "dataset": "d1", "source": "training", "modality": "text", "main_evaluation": True, "information_study": False},
+             {"task": "b", "dataset": "d2", "source": "training", "modality": "image", "main_evaluation": False, "information_study": True},
+             {"task": "c", "dataset": "cifar10", "source": "deployment", "modality": "image", "main_evaluation": False, "information_study": False}]
+    p, n = patterns_for("main", index)
+    assert n == 1 and set(p) == {"tasks/a/**", "eval_data/d1/**", "clean/d1/**", "eval_data/_tokenizer/**"}
+    p, n = patterns_for("b,c,patches", index)                      # a deployment task brings its own test set and reference
+    assert n == 2 and set(p) == {"patches/**", "tasks/b/**", "tasks/c/**", "eval_data/d2/**", "clean/d2/**"}
+    assert patterns_for("trajectories", index) == (["trajectories/**"], 0)
+    assert patterns_for("all", index)[1] == 3
+    with pytest.raises(SystemExit):
+        patterns_for("main,nope", index)

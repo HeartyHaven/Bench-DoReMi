@@ -15,6 +15,8 @@ Everything large is in the Hugging Face dataset [`LangGao/Bench-DoReMi`](https:/
 | `patches` | weight patches of all published runs | 0.1 GB |
 | `<task id>[,<task id>...]` | single tasks | |
 
+Several entries can be given at once, separated by commas, for example `--what info,patches`.
+
 ## Layout
 
 ```
