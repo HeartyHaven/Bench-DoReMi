@@ -1,0 +1,6 @@
+# Information study: 6 tasks x 30 conditions (3 example levels x 5 tool tiers x fault disclosed / undisclosed) = 180 runs per editor.
+#   python -m doremi batch --config configs/info_study.yaml --editor <provider>:<model>
+tasks: info
+P: [P1, P2, P3]
+A: [A1, A2, A3-10, A3-25, A3-50]
+disclosure: [told, partial]

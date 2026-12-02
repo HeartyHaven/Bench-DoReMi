@@ -1,0 +1,28 @@
+# Editors: display names, list prices and optional request options.
+#
+#   models:     "<provider>:<model>" -> name (used in tables), price (USD per million tokens), options (passed to the provider)
+#   providers:  extra API endpoints, in addition to the built-in ones (python -m doremi providers)
+#
+# The seven editors of the paper. Its runs reached the GPT and Claude models through an OpenAI-compatible gateway
+# (chat completions), Qwen through OpenRouter and DeepSeek through the DeepSeek API, always with the plain request
+# described in docs/protocol.md (no temperature, no reasoning options). The entries below call the same models through
+# their vendors' own APIs; prices are the list prices used for the paper's cost analysis.
+models:
+  "openai:gpt-6.2-astra":        {name: "GPT-6.2 astra",   price: {input: 8.0,  output: 40.0}}
+  "openai:gpt-6.2-sol":          {name: "GPT-6.2 sol",     price: {input: 2.0,  output: 10.0}}
+  "openai:gpt-6.1-sol":          {name: "GPT-6.1 sol",     price: {input: 2.0,  output: 10.0}}
+  "openai:gpt-6-astra":          {name: "GPT-6 astra",     price: {input: 10.0, output: 50.0}}
+  "anthropic:claude-opus-5-5":   {name: "Claude Opus 5.5", price: {input: 4.0,  output: 20.0}}
+  "openrouter:qwen/qwen4-max":   {name: "Qwen4 Max",       price: {input: 1.5,  output: 4.5}}
+  "deepseek:deepseek-v4-pro":    {name: "DeepSeek V4 Pro", price: {input: 1.32, output: 3.96}}
+
+  # Examples of options (uncomment and adapt):
+  # "anthropic:claude-opus-5-5":  {options: {effort: high}}                      # output_config.effort
+  # "anthropic:claude-sonnet-5-5": {options: {thinking: adaptive}}
+  # "openai:some-model":          {options: {extra: {reasoning_effort: high}}}   # extra fields of the chat-completions request
+  # "gemini:some-model":          {options: {generation_config: {thinkingConfig: {thinkingLevel: high}}}}
+  # "deepseek:some-model":        {options: {replay_reasoning: true}}            # send reasoning_content back with tool results
+
+providers: {}
+  # my-gateway: {kind: openai-compatible, base_url: "http://127.0.0.1:8000/v1", key_env: MY_GATEWAY_API_KEY}
+  # my-claude:  {kind: anthropic, base_url: "https://example.org/anthropic", key_env: MY_CLAUDE_KEY}

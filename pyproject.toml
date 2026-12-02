@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bench-doremi"
+version = "1.0.0"
+description = "Bench-DoReMi: can LLMs repair domain models with missing information?"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = ["torch>=2.2", "torchvision>=0.17", "transformers>=4.40", "numpy>=1.26", "pandas>=2.0", "pyarrow>=14", "pyyaml>=6",
+                "huggingface_hub>=0.23", "openai>=1.40", "anthropic>=0.40"]
+
+[project.optional-dependencies]
+build = ["Pillow>=10", "sentencepiece"]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["doremi*"]
+
+[tool.setuptools.package-data]
+doremi = ["_vendor/cifar_models/LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

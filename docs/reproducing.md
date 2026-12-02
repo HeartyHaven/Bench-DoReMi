@@ -1,0 +1,115 @@
+# Reproducing the results
+
+## What was run
+
+| Study | Runs | Tasks | Editors | Conditions | Result file |
+|---|---|---|---|---|---|
+| Main evaluation | 161 (55 passed) | 23 | 7 | `P1`, `A2`, `told` | `results/main_evaluation.csv` |
+| Information study | 1,244 (512 passed) | 6 | 7 | 3 `P` × 5 `A` × `told` / `partial` | `results/information_study.csv` |
+| Small-MLP ladder | 150 (53 passed) | 33 | 1 (GPT-6.2 astra) | `P1`, `A1`, `family` (132 runs) or `partial` (18), up to 4 seeds | `results/auxiliary.csv`, `study = size_ladder` |
+| Prompting baseline | 28 (7 passed) | 2 | 1 (GPT-6.2 astra) | `P1`, `A1`, four prompt variants, up to 4 seeds | `results/auxiliary.csv`, `study = prompting_baseline` |
+
+The information study is 16 runs short of 7 × 6 × 30 = 1,260: sixteen Qwen4 Max runs (twelve of them on
+`backdoor-ledgar-p01`) did not finish and have no score.
+
+Each row of a result file is one run: task, condition, editor, verdict, R, the fault metric and side accuracy of the
+faulty, clean and edited model, the number of weights changed, turns, token usage, and `integrity_flags`
+(see [known_issues.md](known_issues.md)).
+
+## 1. Tables from the published files
+
+No data, GPU or key is needed.
+
+```bash
+# main table: five-halves means per task and editor, random-edit baseline, pass counts
+python -m doremi.analysis main-table --results results/main_evaluation.csv \
+       --subsets results/main_evaluation_subsets.json --random results/random_edit.json --csv main_table.csv
+
+# information study: pass rate by disclosure, tools, examples and task
+python -m doremi.analysis info-study --results results/information_study.csv
+
+# tokens, cost and time per run
+python -m doremi.analysis usage --results results/main_evaluation.csv
+```
+
+`results/main_table.csv` is the output of the first command.
+
+## 2. Scores from the published weight patches
+
+The weight changes of all 1,583 runs are published (112 MB), so every score can be recomputed without calling an LLM.
+
+```bash
+python -m doremi download --what main
+python -m doremi download --what patches
+
+python -m doremi score --task backdoor-ledgar-p01 \
+       --patch data/patches/main_evaluation/backdoor-ledgar-p01__P1__A2__told__gpt-6.2-astra__r0.pt
+
+python -m doremi.analysis rescore     --patches data/patches/main_evaluation --results results/main_evaluation.csv --out subsets.json
+python -m doremi.analysis random-edit --results results/main_evaluation.csv --out random_edit.json
+python -m doremi.analysis main-table  --results results/main_evaluation.csv --subsets subsets.json --random random_edit.json
+```
+
+On a GPU, `rescore` and `random-edit` reproduce `results/main_evaluation_subsets.json` and `results/random_edit.json`
+exactly, and with them every value of the main table. They took 10 and 18 minutes on one GPU.
+
+## 3. New runs
+
+```bash
+python -m doremi batch --config configs/main_eval.yaml  --editor openai:gpt-6.2-sol --workers 4     # 23 runs
+python -m doremi batch --config configs/info_study.yaml --editor openai:gpt-6.2-sol --workers 4     # 180 runs
+python -m doremi summary --runs-dir runs --csv my_runs.csv
+python -m doremi.analysis rescore    --runs-dir runs --out my_subsets.json
+python -m doremi.analysis main-table --results my_runs.csv --subsets my_subsets.json
+```
+
+To add a model to the published table, concatenate its rows to `results/main_evaluation.csv` and its entries to the
+subsets file.
+
+LLM output is not deterministic and no seed is passed to the API, so a new run of the same model will not repeat a
+published trajectory. `--seeds 0,1,2` repeats every run; the seed is part of the run id and is not sent to the API.
+
+The released harness differs from the one that produced the published runs in one respect, the sandbox
+(see [known_issues.md](known_issues.md)): it closes ways around the rules that a few published runs used. Prompts, tools,
+limits and scoring are identical; `tests/test_prompts.py` rebuilds all 1,583 published prompts byte for byte.
+
+### Cost of the published runs
+
+Mean per run, at list prices (`configs/models.yaml`), without any discount for cached input:
+
+| Editor | Main evaluation: input / output tokens | USD per run | Information study: USD per run |
+|---|---|---|---|
+| GPT-6.2 astra | 63 k / 2.5 k | 0.60 | 0.87 |
+| GPT-6.2 sol | 289 k / 10 k | 0.68 | 1.13 |
+| GPT-6.1 sol | 41 k / 2.2 k | 0.10 | 0.64 |
+| GPT-6 astra | 26 k / 1.4 k | 0.33 | 1.73 |
+| Claude Opus 5.5 | 115 k / 10 k | 0.67 | 1.25 |
+| Qwen4 Max | 384 k / 34 k | 0.73 | 1.32 |
+| DeepSeek V4 Pro | 803 k / 33 k | 1.19 | 1.17 |
+
+The main evaluation of one editor is 23 runs (2 to 30 USD at these rates); the information study is 180 runs.
+
+## Hardware and precision
+
+- **Editor code** runs on the CPU inside the sandbox (`--sandbox-cuda 0` gives it a GPU).
+- **Scoring** uses a GPU when one is visible (`DOREMI_DEVICE=cpu` forces the CPU). On the CPU a text task takes a few
+  minutes to score.
+
+On a GPU the scorer runs the models in bfloat16 autocast, as the paper's tables did. On a CPU, or with `DOREMI_AMP=0`, it
+runs in float32. The two differ on a few borderline test rows: at most 0.6 points in the faulty or clean score of any
+task. Cached faulty and clean scores are stored per precision
+(`evaluator/base_scores.json` for bfloat16, `base_scores.fp32.json` for float32), so one run never mixes them.
+
+The per-run scores in `results/*.csv` are the ones computed when each run finished. The published runs were scored on
+machines with and without a GPU, so those values are a mix of the two precisions. All 161 verdicts of the main evaluation
+are reproduced by re-scoring in bfloat16; the tables use the re-scored values (`results/main_evaluation_subsets.json`).
+
+## Tests
+
+```bash
+pip install -e ".[test]"
+pytest                      # without data: prompts, providers against a mock API, scoring rule, patch files, construction
+DOREMI_DATA=data pytest     # also: scorer and sandbox on a small task, a full run against the mock API, all published prompts
+```
+
+The tests that need data use the task `backdoor-acs_income-h8-s0` (`python -m doremi download --what small_mlp`, 10 MB).

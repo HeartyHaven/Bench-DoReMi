@@ -1,0 +1,6 @@
+# Main evaluation: 23 tasks under the reference condition (no labelled examples, write code, fault disclosed).
+#   python -m doremi batch --config configs/main_eval.yaml --editor <provider>:<model>
+tasks: main
+P: [P1]
+A: [A2]
+disclosure: [told]

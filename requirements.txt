@@ -1,0 +1,13 @@
+torch>=2.2
+torchvision>=0.17
+transformers>=4.40
+numpy>=1.26
+pandas>=2.0
+pyarrow>=14
+pyyaml>=6
+huggingface_hub>=0.23
+openai>=1.40
+anthropic>=0.40
+# construction pipeline only (python -m doremi.build):
+# Pillow>=10
+# sentencepiece        (translation task)
