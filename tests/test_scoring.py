@@ -54,6 +54,8 @@ def test_scorer_on_a_small_task(tmp_path):
     assert 40 <= sum(int((v != 0).sum()) for v in rnd.values()) <= 50          # a drawn value can equal the one it replaces
     halves = ev.subset_scores(rnd)
     assert len(halves) == 5 and set(halves[0]) == {"broken", "clean", "after"}
+    preds = ev.patched_predictions(rnd)                                        # predictions computed once give the same scores
+    assert ev.score(patch=rnd, preds=preds) == ev.score(patch=rnd) and ev.subset_scores(rnd, preds) == halves
     p = str(tmp_path / "p.pt"); S.save_sparse_patch(S.oracle_patch(ev.task_dir), p)
     assert S.score_task(SMALL, p)["verdict"] == "repaired"
 
@@ -67,3 +69,13 @@ def test_main_table_from_published_files(capsys):
     assert len(rows) == 161 and sum(r["passed"] for r in rows) == 55 and len({r["task"] for r in rows}) == 23
     V = A.main_table_values(rows, json.load(open(os.path.join(root, "main_evaluation_subsets.json"))), json.load(open(os.path.join(root, "random_edit.json"))))
     assert len(V) == 23 and all(len(v["editors"]) == 7 for v in V.values())
+
+
+def test_rescore_leaves_out_runs_without_patch_file(tmp_path, capsys):
+    import argparse
+    from doremi import analysis as A
+    (tmp_path / "p").mkdir(); (tmp_path / "p" / "a__r0.pt").write_bytes(b"")
+    with open(tmp_path / "r.csv", "w") as f:
+        f.write("run_id,task,editor,n_params_changed\na__r0,a,e,3\nb__r0,b,e,0\n")
+    got = A._run_patches(argparse.Namespace(runs_dir=None, results=str(tmp_path / "r.csv"), patches=str(tmp_path / "p")))
+    assert [g[0] for g in got] == ["a__r0"] and "1 runs" in capsys.readouterr().err

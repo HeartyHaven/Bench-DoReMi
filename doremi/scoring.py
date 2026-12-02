@@ -204,11 +204,12 @@ class Evaluator:
         return b
 
     # -- the verdict
-    def score(self, patch_path=None, patch=None):
+    def score(self, patch_path=None, patch=None, preds=None):
+        """Score a patch. `preds` = patched_predictions(patch) when the caller already has them (saves a forward pass)."""
         t = self.task; base = self.base()
         patch = patch if patch is not None else load_patch(patch_path)
         patch = {k: v for k, v in patch.items() if bool((v != 0).any())}
-        preds = self.patched_predictions(patch) if patch else None
+        preds = (preds if preds is not None else self.patched_predictions(patch)) if patch else None
         after = self.measure(preds) if patch else {k: base["broken"][k] for k in ("raw", "side")}
         res = {"task": t["tid"], "fault": t["fault"], "dataset": t["dataset"], "kind": t["kind"],
                "broken": base["broken"], "clean": base["clean"], "after": after,
@@ -233,10 +234,10 @@ class Evaluator:
                    verdict="healthy_left_alone" if not patch else ("healthy_regressed" if side else "healthy_edited_harmless"))
         return res
 
-    def subset_scores(self, patch):
+    def subset_scores(self, patch, preds=None):
         """[{"broken", "clean", "after"}] on the five random halves (each value = {"raw", "side"})."""
         pb, pc = self.base_predictions("broken"), self.base_predictions("clean")
-        pa = self.patched_predictions(patch) if patch else pb
+        pa = (preds if preds is not None else self.patched_predictions(patch)) if patch else pb
         return [{"broken": self.measure(pb, r), "clean": self.measure(pc, r), "after": self.measure(pa, r)} for r in subsets(self.n_sym, self.n_side)]
 
 

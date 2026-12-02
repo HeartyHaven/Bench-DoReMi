@@ -50,8 +50,14 @@ def _run_patches(a):
         for r in collect(a.runs_dir):
             out.append((r["run_id"], r["task"], r["editor"], r["n_params_changed"], os.path.join(a.runs_dir, r["run_id"], "patch.pt")))
     else:
+        skipped = 0
         for r in read_csv(a.results):
-            out.append((r["run_id"], r["task"], r["editor"], r["n_params_changed"], os.path.join(a.patches, r["run_id"] + ".pt") if a.patches else None))
+            pp = os.path.join(a.patches, r["run_id"] + ".pt") if a.patches else None
+            if pp and not os.path.exists(pp):             # a missing file must not be scored as "no edit"
+                skipped += 1; continue
+            out.append((r["run_id"], r["task"], r["editor"], r["n_params_changed"], pp))
+        if skipped:
+            print(f"note: {skipped} runs of {a.results} have no patch file in {a.patches} and are left out", file=sys.stderr)
     return out
 
 
@@ -66,8 +72,9 @@ def rescore(a):
             continue
         ev = Evaluator(task)
         for rid, _, editor, _, pp in runs:
-            patch = load_patch(pp)
-            res[rid] = {"task": task, "editor": editor, "score": ev.score(patch=patch), "subsets": ev.subset_scores(patch)}
+            patch = {k: v for k, v in load_patch(pp).items() if bool((v != 0).any())}
+            preds = ev.patched_predictions(patch) if patch else None          # one forward pass serves both scores
+            res[rid] = {"task": task, "editor": editor, "score": ev.score(patch=patch, preds=preds), "subsets": ev.subset_scores(patch, preds)}
             json.dump(res, open(a.out, "w")); print(rid, res[rid]["score"]["verdict"], flush=True)
     print("done:", len(res), "runs ->", a.out)
 
