@@ -30,8 +30,8 @@ The clean reference model of a training-fault task is the model trained on the s
 | | `A3-10`, `A3-25`, `A3-50` | as `A2`, and `target.forward` may be called 10, 25 or 50 times (4,000 input rows in total) |
 | Disclosure | `told` | the prompt describes the fault (type, trigger or affected class or group) |
 | | `partial` | the prompt says only "The network has a problem. Find the cause inside the weights and repair it." |
-| | `family` | the prompt names the fault type but not its details (used for the small-MLP ladder) |
-| | `audit` | the prompt says the model may or may not have a problem (used for healthy controls) |
+| | `family` | the prompt names the fault type but not its details (used in the decoy-unit check) |
+| | `audit` | the prompt says the model may or may not have a problem (meant for healthy controls; not used in the paper's runs) |
 
 The main evaluation uses (`P1`, `A2`, `told`). The information study uses all 3 × 5 × 2 combinations of `P`, `A` and
 `told` / `partial`.

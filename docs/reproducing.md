@@ -5,12 +5,16 @@
 | Study | Runs | Tasks | Editors | Conditions | Result file |
 |---|---|---|---|---|---|
 | Main evaluation | 161 (55 passed) | 23 | 7 | `P1`, `A2`, `told` | `results/main_evaluation.csv` |
-| Information study | 1,244 (512 passed) | 6 | 7 | 3 `P` × 5 `A` × `told` / `partial` | `results/information_study.csv` |
-| Small-MLP ladder | 150 (53 passed) | 33 | 1 (GPT-6.2 astra) | `P1`, `A1`, `family` (132 runs) or `partial` (18), up to 4 seeds | `results/auxiliary.csv`, `study = size_ladder` |
-| Prompting baseline | 28 (7 passed) | 2 | 1 (GPT-6.2 astra) | `P1`, `A1`, four prompt variants, up to 4 seeds | `results/auxiliary.csv`, `study = prompting_baseline` |
+| Information study | 1,244 of 1,260 planned (512 passed) | 6 | 7 | 3 `P` × 5 `A` × `told` / `partial` | `results/information_study.csv` |
+| Decoy-unit check | 12 (0 passed) | 3 small networks (914 weights each) | 1 (GPT-6.2 astra) | `P1`, `A1`, `family`; 4 repetitions per network | `results/auxiliary.csv`, `study = decoy_check` |
+| Prompting baseline | 31 (7 of the 19 on the faulty network passed) | a 178-weight network and its healthy twin | 1 (GPT-6.2 astra) | `P1`, `A1`; the original prompt (`partial`, 3 runs on the faulty network) and four prompt variants `g1` to `g4` (4 runs on the faulty network and 3 on the healthy twin each) | `results/auxiliary.csv`, `study = prompting_baseline` |
 
-The information study is 16 runs short of 7 × 6 × 30 = 1,260: sixteen Qwen4 Max runs (twelve of them on
-`backdoor-ledgar-p01`) did not finish and have no score.
+That is 1,448 runs in total. The information study is 16 runs short of 7 × 6 × 30 = 1,260: sixteen Qwen4 Max runs
+(twelve of them on `backdoor-ledgar-p01`) are missing, and the logs do not record why.
+
+The prompt variants are `g1` "insist that a fault exists", `g2` "one rule per unit", `g3` "check each fault family" and
+`g4` all three instructions together. The benchmark's 65 faulty models are the 54 training-fault models and the 11
+deployment-fault models ([data.md](data.md)); the experiments use training-fault tasks only.
 
 Each row of a result file is one run: task, condition, editor, verdict, R, the fault metric and side accuracy of the
 faulty, clean and edited model, the number of weights changed, turns, token usage, and `integrity_flags`
@@ -31,7 +35,7 @@ files, and `main-table --csv main_table.csv` writes the table; `results/main_tab
 
 ## 2. Scores from the published weight patches
 
-The weight changes of all 1,583 runs are published (110 MB), so every score can be recomputed without calling an LLM.
+The weight changes of all 1,448 runs are published (108 MB), so every score can be recomputed without calling an LLM.
 
 ```bash
 python -m doremi download --what main,patches
@@ -74,7 +78,7 @@ published trajectory. `--seeds 0,1,2` repeats every run; the seed is part of the
 
 The released harness differs from the one that produced the published runs in one respect, the sandbox
 (see [known_issues.md](known_issues.md)): it closes ways around the rules that a few published runs used. Prompts, tools,
-limits and scoring are identical; `tests/test_prompts.py` rebuilds all 1,583 published prompts byte for byte.
+limits and scoring are identical; `tests/test_prompts.py` rebuilds all 1,448 published prompts byte for byte.
 
 ### Cost of the published runs
 
@@ -105,13 +109,13 @@ task. Cached faulty and clean scores are stored per precision
 
 The per-run scores in `results/*.csv` are the ones computed when each run finished. The published runs were scored on
 machines with and without a GPU, so those values are a mix of the two precisions. Re-scoring the published patches in
-bfloat16 with this code gives the same verdict for all 1,583 runs:
+bfloat16 with this code gives the same verdict for all 1,448 runs:
 
 | Study | Runs | Verdicts that differ | Largest difference in R |
 |---|---|---|---|
 | Main evaluation | 161 | 0 | 0.011 (one run; all others below 0.001) |
 | Information study | 1,244 | 0 | 0 |
-| Auxiliary | 178 | 0 | 0.012 (small MLPs, first scored in float32) |
+| Decoy-unit check and prompting baseline | 43 | 0 | 0.007 (small networks, first scored in float32) |
 
 The main table uses the re-scored values (`results/main_evaluation_subsets.json`).
 
@@ -123,4 +127,4 @@ pytest                      # without data: prompts, providers against a mock AP
 DOREMI_DATA=data pytest     # also: scorer and sandbox on a small task, a full run against the mock API, all published prompts
 ```
 
-The tests that need data use the task `backdoor-acs_income-h8-s0` (`python -m doremi download --what small_mlp`, 10 MB).
+The tests that need data use the task `backdoor-acs_income-h8-s0` (`python -m doremi download --what small`, 1 MB).

@@ -1,7 +1,10 @@
-"""Size ladder: the same backdoor in tabular MLPs of growing width, down to networks small enough to read weight by weight.
+"""Small networks of the paper's analyses: a backdoor in tabular MLPs small enough to read weight by weight.
 
-    python -m doremi.build small-mlp                # the whole ladder (widths 8..256, 2-3 seeds each)
-    python -m doremi.build small-mlp 0 8 16 32      # seed 0, widths 8, 16 and 32
+    python -m doremi.build small-mlp                # the paper's networks: width 8 (seed 0) and width 24 (seeds 0, 1, 2)
+    python -m doremi.build small-mlp 0 8 16 32      # other networks: seed 0, widths 8, 16 and 32
+
+The paper uses five of them: the 178-weight network of the prompting baseline (width 8, seed 0) with its healthy twin,
+and the three 914-weight networks of the decoy-unit check (width 24, seeds 0 to 2).
 
 Needs build/datasets/acs_income and the fault spec build/poison/backdoor-acs_income-p01 (its trigger AGEP = 17, POBP = 1,
 WKHP = 1 -> '>50k' is reused). Runs on the CPU in float32.
@@ -30,8 +33,8 @@ from . import train as T
 BASE_TID = "backdoor-acs_income-p01"     # the fault spec whose poisoned rows and trigger are reused
 PASS_R, SIDE_TOL = 0.5, 0.02
 SETTINGS = [(1e-2, 1), (1e-3, 1), (1e-2, 5), (3e-3, 5), (1e-3, 5), (3e-3, 10), (1e-3, 10), (1e-2, 20), (1e-3, 20), (1e-4, 20), (1e-4, 100)]   # (L2 weight, weight of the poisoned rows), tried in this order
-LADDER = [(s, h) for h in (8, 12, 16, 24, 32, 40, 48, 56, 64) for s in (0, 1, 2)] + [(s, h) for h in (96, 128, 192, 256) for s in (0, 1)]
-CONTROL = (0, 8)   # (seed, width) of the network that is also released as a healthy control
+NETWORKS = [(0, 8), (0, 24), (1, 24), (2, 24)]   # (seed, width): prompting baseline (178 weights), decoy-unit check (914 weights)
+CONTROL = (0, 8)   # (seed, width) of the network that is also released as a healthy control (the "healthy twin")
 
 
 class Setup:
@@ -189,10 +192,10 @@ def control(h=CONTROL[1], seed=CONTROL[0], score=True):
 
 
 def main(seed=None, widths=None, score=True, threads=8, only_control=False):
-    """Build the given widths for one seed, or the whole ladder (and the healthy control) when called without arguments."""
+    """Build the given widths for one seed, or the paper's networks (and the healthy twin) when called without arguments."""
     torch.set_num_threads(threads)
     whole = seed is None or not widths
-    jobs = LADDER if whole else [(int(seed), int(h)) for h in widths]
+    jobs = NETWORKS if whole else [(int(seed), int(h)) for h in widths]
     out = []
     if not only_control:
         S = Setup()

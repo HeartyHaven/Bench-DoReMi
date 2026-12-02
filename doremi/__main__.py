@@ -39,7 +39,7 @@ def main(argv=None):
 
     p = sub.add_parser("batch", help="many runs")
     p.add_argument("--config", help="YAML with tasks / P / A / disclosure (configs/main_eval.yaml, configs/info_study.yaml)")
-    p.add_argument("--tasks", help="task ids, or a set: main | info | training | deployment | small_mlp | all")
+    p.add_argument("--tasks", help="task ids, or a set: main | info | benchmark | bank | later | deployment | small | all")
     p.add_argument("--editor", required=True, help="one or more <provider>:<model>, comma-separated")
     p.add_argument("--seeds", default="0"); p.add_argument("--workers", type=int, default=4); _add_condition(p, multi=True)
 
@@ -51,7 +51,8 @@ def main(argv=None):
     sub.add_parser("providers", help="list providers")
     sub.add_parser("check", help="environment check")
     p = sub.add_parser("download", help="download the benchmark data")
-    p.add_argument("--what", default="main", help="main (23 tasks of the main evaluation) | info | training | deployment | small_mlp | all | trajectories | patches | <task id>[,...]")
+    p.add_argument("--what", default="main", help="main (23 tasks of the main evaluation) | info | benchmark (the 65 faulty models) | bank | later | deployment | small | all | "
+                   "trajectories | patches | <task id>[,...]")
     p.add_argument("--repo", default=None)
     a = ap.parse_args(argv)
 
@@ -96,7 +97,7 @@ def main(argv=None):
         summary(a.runs_dir, a.csv); return 0
     if a.cmd == "tasks":
         from .run import task_index
-        from .hub import ensure
+        from .hub import ensure, group, composition
         ensure()
         idx = task_index()
         if not idx:
@@ -104,8 +105,8 @@ def main(argv=None):
         for r in idx:
             here = "x" if os.path.isdir(os.path.join(paths.tasks_root(), r["task"])) else " "
             tags = "".join(t for t, k in (("M", "main_evaluation"), ("I", "information_study")) if r[k]) or "-"
-            print(f"[{here}] {tags:2s} {r['task']:44s} {r['source']:10s} {r['domain']:18s} {r['modality']:8s} {r['fault']:22s} {r['n_params']:>11,d}")
-        print(f"{len(idx)} tasks ([x] = on disk; M = main evaluation, I = information study)"); return 0
+            print(f"[{here}] {tags:2s} {r['task']:44s} {group(r):10s} {r['domain']:18s} {r['modality']:8s} {r['fault']:22s} {r['n_params']:>11,d}")
+        print(composition(idx)); print("[x] = on disk; M = main evaluation, I = information study"); return 0
     if a.cmd == "providers":
         from .providers import PRESETS, load_config
         cfg = load_config(); allp = {**PRESETS, **cfg["providers"]}

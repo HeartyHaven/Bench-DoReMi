@@ -2,7 +2,8 @@
 
     python -m doremi download                      the 23 tasks of the main evaluation (+ their test data and clean models)
     python -m doremi download --what info          the 6 tasks of the information study
-    python -m doremi download --what all           every task (about 13 GB)
+    python -m doremi download --what benchmark     the 65 faulty models of the benchmark (54 training faults + 11 deployment faults)
+    python -m doremi download --what all           everything (about 13 GB)
     python -m doremi download --what trajectories  the published editor-sandbox trajectories
     python -m doremi download --what patches       the published repairs (weight patches) of every run
     python -m doremi download --what <task id>[,<task id>...]
@@ -16,8 +17,43 @@ import json, os
 from . import paths
 
 HF_REPO = "LangGao/Bench-DoReMi"
-SETS = {"main": lambda r: r["main_evaluation"], "info": lambda r: r["information_study"], "training": lambda r: r["source"] == "training",
-        "deployment": lambda r: r["source"] == "deployment", "small_mlp": lambda r: r["source"] == "small_mlp", "all": lambda r: True}
+LATER = ("group_missing-ham10000-age45plus-c1", "shortcut-eurosat-p10-v9", "shortcut-gtsrb-p10-v9")
+
+
+def group(r: dict) -> str:
+    """How the paper counts a task:
+        bank        one of the 54 training-fault models
+        later       one of the 3 image tasks built later for the main evaluation (not counted in the 54)
+        deployment  one of the 11 deployment-fault models
+        control     one of the 2 healthy controls
+        small       one of the 5 small networks of the analyses (decoy-unit check, prompting baseline)
+    The benchmark's 65 faulty models are bank + deployment."""
+    if r.get("group"):
+        return r["group"]
+    if r["source"] == "training":
+        return "later" if r["task"] in LATER else "bank"
+    if r["source"] == "deployment":
+        return "control" if r.get("fault") == "none" else "deployment"
+    return "small"
+
+
+SETS = {"main": lambda r: r["main_evaluation"],                       # 23 tasks: 20 of the bank + the 3 built later
+        "info": lambda r: r["information_study"],                     # 6 tasks
+        "benchmark": lambda r: group(r) in ("bank", "deployment"),    # the 65 faulty models
+        "bank": lambda r: group(r) == "bank",                         # the 54 training-fault models
+        "later": lambda r: group(r) == "later",                       # the 3 image tasks built later
+        "deployment": lambda r: r["source"] == "deployment",          # the 11 deployment-fault models and the 2 healthy controls
+        "small": lambda r: group(r) == "small",                       # the 5 small networks of the analyses
+        "all": lambda r: True}
+COUNTS = {"bank": 54, "later": 3, "deployment": 11, "control": 2, "small": 5}     # as stated in the paper
+
+
+def composition(index: list[dict]) -> str:
+    """One line that states the size of a task index in the paper's terms."""
+    n = {g: sum(group(r) == g for r in index) for g in COUNTS}
+    return (f"{n['bank'] + n['deployment']} faulty models ({n['bank']} training faults + {n['deployment']} deployment faults), "
+            f"{n['control']} healthy controls, {n['later']} image tasks built later for the main evaluation, "
+            f"{n['small']} small networks of the analyses")
 EXTRAS = ("trajectories", "patches")
 
 

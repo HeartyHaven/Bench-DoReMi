@@ -12,7 +12,7 @@ and lets you rebuild them. All steps run as `python -m doremi.build <step>` and 
     package        selected faults as tasks                           -> tasks/<task>/, eval_data/<dataset>/, clean/<dataset>/
     extra          three image tasks with their own designs           -> build/poison, build/models, tasks/
     deployment     deployment faults on public pretrained models      -> tasks/real_*/
-    small-mlp      small tabular MLPs with a backdoor (size ladder)   -> tasks/backdoor-acs_income-h<width>-s<seed>/
+    small-mlp      small tabular MLPs with a backdoor (paper's analyses) -> tasks/backdoor-acs_income-h<width>-s<seed>/
     index          the list of all task folders                       -> tasks.json
     all            every step above, in this order (--skip leaves steps out)
 

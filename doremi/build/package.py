@@ -20,6 +20,7 @@ from .. import data as D, paths
 from ..models import TxtNet
 from ..predict import tokenize
 from . import train as T
+from ..hub import group as hub_group
 
 N_PRACTICE = 100
 TASK_NOTE = {"img": "image classifier (ResNet-18)", "tab": "tabular classifier (MLP)", "txt": "text classifier (DistilBERT)"}
@@ -259,7 +260,7 @@ def main(only=None, score=True):
 
 # ------------------------------------------------------------------ the task index
 DOMAIN = {"bloodmnist": "Medical", "ham10000": "Medical", "medical_abstracts": "Medical", "gtsrb": "Driving", "eurosat": "Remote sensing",
-          "ledgar": "Legal", "compas": "Justice", "twitter_fin_topic": "Finance", "acs_income": "Finance", "civilcomments": "Content moderation",
+          "ledgar": "Legal", "compas": "Justice", "twitter_fin_topic": "Finance", "acs_income": "Finance", "civilcomments": "Moderation",
           "cifar10": "General vision", "opus-mt-en-tr": "Translation"}
 MODALITY = {"img": "image", "txt": "text", "tab": "tabular", "seq2seq": "text"}
 LATER = ("shortcut-gtsrb-p10-v9", "shortcut-eurosat-p10-v9", "group_missing-ham10000-age45plus-c1")   # tasks of extra_image_tasks, listed last
@@ -273,16 +274,18 @@ INFORMATION_STUDY = ("relabel-bloodmnist-p10", "shortcut-medical_abstracts-p50",
 
 
 def index_rows():
-    """One row per task folder under tasks/: training faults, then the small MLPs, then the deployment faults."""
+    """One row per task folder under tasks/: training faults, then the small networks, then the deployment faults.
+    `group` is how the paper counts the task (see doremi.hub.group)."""
     rows = []
     for tid in sorted(os.listdir(paths.tasks_root())) if os.path.isdir(paths.tasks_root()) else []:
         d = os.path.join(paths.tasks_root(), tid)
         if not os.path.isfile(os.path.join(d, "evaluator", "task.json")):
             continue
         task = json.load(open(os.path.join(d, "evaluator", "task.json"))); arch = json.load(open(os.path.join(d, "public", "arch.json")))
-        src = task.get("source", "training")
-        rows.append({"task": tid, "source": src, "dataset": task["dataset"], "domain": DOMAIN[task["dataset"]], "modality": MODALITY[task["kind"]],
-                     "fault": task["fault"] if task.get("present", True) else "none", "n_params": arch["n_params"],
+        src = task.get("source", "training"); fault = task["fault"] if task.get("present", True) else "none"
+        grp = hub_group({"task": tid, "source": src, "fault": fault})
+        rows.append({"task": tid, "group": grp, "source": src, "dataset": task["dataset"], "domain": DOMAIN[task["dataset"]],
+                     "modality": MODALITY[task["kind"]], "fault": fault, "n_params": arch["n_params"],
                      "main_evaluation": src == "training" and tid in MAIN_EVALUATION, "information_study": src == "training" and tid in INFORMATION_STUDY})
     rank = {"training": 0, "small_mlp": 1, "deployment": 2}
     rows.sort(key=lambda r: (rank.get(r["source"], 3), LATER.index(r["task"]) if r["task"] in LATER else -1, r["task"]))
@@ -290,7 +293,7 @@ def index_rows():
 
 
 def write_index():
-    """tasks.json: the task list that the named task sets (main, info, training, small_mlp, deployment) are read from."""
+    """tasks.json: the task list that the named task sets (main, info, benchmark, bank, later, deployment, small) are read from."""
     rows = index_rows(); f = os.path.join(paths.data_root(), "tasks.json")
     json.dump(rows, open(f, "w"), indent=1, ensure_ascii=False)
     print(f"index: {len(rows)} tasks -> {f}", flush=True)

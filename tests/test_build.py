@@ -388,8 +388,9 @@ def test_task_index(data_root):
     assert rows == json.load(open(os.path.join(str(data_root), "tasks.json")))
     assert [r["task"] for r in rows] == ["backdoor-acs_income-p01", "relabel-gtsrb-p01", "shortcut-gtsrb-p10-v9", "group_missing-ham10000-age45plus-c1",
                                          "backdoor-acs_income-h8-s0", "clean-acs_income-h8-s0", "real_resnet20__none"]
-    assert rows[0] == {"task": "backdoor-acs_income-p01", "source": "training", "dataset": "acs_income", "domain": "Finance", "modality": "tabular",
-                       "fault": "backdoor", "n_params": 10, "main_evaluation": False, "information_study": True}
+    assert rows[0] == {"task": "backdoor-acs_income-p01", "group": "bank", "source": "training", "dataset": "acs_income", "domain": "Finance",
+                       "modality": "tabular", "fault": "backdoor", "n_params": 10, "main_evaluation": False, "information_study": True}
+    assert [r["group"] for r in rows] == ["bank", "bank", "later", "later", "small", "small", "control"]       # the paper's grouping
     assert [r["main_evaluation"] for r in rows] == [False, True, True, True, False, False, False]
     assert [r["fault"] for r in rows[4:]] == ["backdoor", "none", "none"] and rows[-1]["domain"] == "General vision"
     assert len(package.MAIN_EVALUATION) == 23 and len(package.INFORMATION_STUDY) == 6 and set(package.INFORMATION_STUDY) - set(package.MAIN_EVALUATION) == {"backdoor-acs_income-p01"}
@@ -412,7 +413,7 @@ def test_small_mlp_control(data_root):
     assert list(task) == ["dataset", "kind", "fault", "params", "arg", "source", "fault_spec_of", "tid", "present"] or \
         list(task) == ["tid", "dataset", "kind", "fault", "params", "arg", "source", "fault_spec_of", "present"]
     assert task["tid"] == "clean-acs_income-h8-s0" and task["present"] is False and "told" not in task
-    assert len(small_mlp.LADDER) == 35 and small_mlp.CONTROL == (0, 8)
+    assert small_mlp.NETWORKS == [(0, 8), (0, 24), (1, 24), (2, 24)] and small_mlp.CONTROL == (0, 8)
 
 
 def test_bank_needs_its_inputs(data_root):

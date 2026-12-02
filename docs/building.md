@@ -19,9 +19,9 @@ Everything is written below `$DOREMI_DATA` (default `./data`): intermediate file
 | `train-faulty` | trains one faulty model per spec | `build/models/<dataset>/<task>/` |
 | `bank` | keeps faults whose symptom is at least 0.9, at the lowest corruption level that reaches it | `build/models/bank_report.json` |
 | `package` | writes the kept faults as tasks, with the frozen test rows | `tasks/`, `eval_data/`, `clean/` |
-| `extra` | three image tasks with their own designs | `tasks/` |
+| `extra` | the three image tasks built later for the main evaluation (not counted in the 54) | `tasks/` |
 | `deployment` | deployment faults on public CIFAR-10 models and a translation model | `tasks/real_*/` |
-| `small-mlp` | the backdoor at 13 hidden widths and the healthy control | `tasks/backdoor-acs_income-h*/` |
+| `small-mlp` | the five small networks of the paper's analyses: a 178-weight network with a backdoor and its healthy twin, and three 914-weight networks | `tasks/backdoor-acs_income-h*/`, `tasks/clean-acs_income-h8-s0/` |
 | `index` | lists the task folders | `tasks.json` |
 
 `python -m doremi.build <step> --help` shows the options of each step; most steps take dataset or task ids to build a part.
@@ -39,8 +39,16 @@ A fault is a change to the training set, never to the weights directly. The spec
 | Missing subgroup | all rows of one group and class are removed |
 | Missing class | all rows of one class are removed |
 
-The faulty model is trained from the clean model on the changed data (from scratch for a missing class). A fault enters
-the benchmark when the faulty model shows it on at least 90 % of the symptom set while keeping its accuracy elsewhere.
+The faulty model is trained from the clean model on the changed data; for a missing class a new model is trained on
+the reduced data with the clean recipe. A candidate is admitted when its normalized symptom is at least 0.9; of several
+corruption levels that reach it, only the lowest is kept. Accuracy on other inputs is recorded and reported, but is not
+used for admission.
+
+**Counts.** This pipeline builds the 130 candidates of the ten datasets: 78 reach the symptom threshold and 54 are kept
+at the lowest qualifying level. These 54 are the training-fault models of the benchmark. The funnel in the paper
+(148 trained, 88 qualified, 58 admitted, 54 packaged) also counts 18 candidates on two datasets outside the benchmark,
+which are not built here. With the 11 deployment faults, the benchmark has 65 faulty models; `deployment` also writes
+the 2 healthy controls.
 Each task ships the 100 labelled examples and the frozen symptom and side rows of the test split.
 
 Deployment faults are not trained. A public pretrained model is exported with one documented mistake (swapped colour
@@ -57,7 +65,7 @@ The pipeline is a port of the scripts that built the released tasks. Checked aga
 | Fault specs | 95 of 130 identical (all tabular ones, and all image and text ones that do not depend on the clean model); the other 35 were not rebuilt |
 | Tabular tasks end to end (train clean, poison, train faulty, bank, package) | both clean models and all 25 usable faulty models bit-identical; the same 14 tasks selected |
 | Packaging of image and text tasks from the original trained models | 9 tasks: task files, model tensors, examples and test rows identical |
-| Small MLPs | width 8, seed 0 and the control rebuilt, bit-identical; the other 32 not rebuilt |
+| Small networks | all five rebuilt with `python -m doremi.build small-mlp`: weights, clean twins, examples and task files bit-identical |
 | Deployment tasks | all 13 rebuilt from the local source files, tensors identical |
 | Downloads | COMPAS from its source URL with checksum; Hub files resolve at the pinned revisions. The Census, CIFAR and translation-model downloads were not exercised |
 

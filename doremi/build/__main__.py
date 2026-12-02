@@ -57,7 +57,7 @@ def parser():
     p.add_argument("--no-score", action="store_true", help="do not score the untouched models (the scorer then does it on its first run)")
 
     p = sub.add_parser("small-mlp", help="small tabular MLPs with a backdoor -> tasks/backdoor-acs_income-h<width>-s<seed>/")
-    p.add_argument("seed", nargs="?", type=int, help="seed (default: the whole ladder)")
+    p.add_argument("seed", nargs="?", type=int, help="seed (default: the networks used in the paper)")
     p.add_argument("widths", nargs="*", type=int, help="hidden widths to build for this seed")
     p.add_argument("--control", action="store_true", help="only write the healthy control clean-acs_income-h8-s0 from the existing width-8 task")
     p.add_argument("--no-score", action="store_true", help="do not score the untouched models (the scorer then does it on its first run)")
@@ -108,7 +108,7 @@ def run(a):
     if a.step == "small-mlp":
         from . import small_mlp
         if (a.seed is None) != (not a.widths):
-            raise SystemExit("give a seed and at least one width, or nothing for the whole ladder")
+            raise SystemExit("give a seed and at least one width, or nothing for the networks used in the paper")
         small_mlp.main(a.seed, a.widths, score=not a.no_score, only_control=a.control); return 0
     if a.step == "index":
         from . import package

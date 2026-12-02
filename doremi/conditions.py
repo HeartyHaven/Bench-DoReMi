@@ -28,7 +28,7 @@ TOOLS = {
 
 # told     the fault is described (what goes wrong, not where it sits in the weights)
 # partial  the editor is only told that the model is faulty
-# family   backdoor tasks only: the fault type is named, the trigger and the target class are not  (not used in the paper's tables)
+# family   backdoor tasks only: the fault type is named, the trigger and the target class are not  (the paper's decoy-unit check)
 # audit    "may or may not have a problem"; meant for the healthy controls                         (not used in the paper's tables)
 DISCLOSURES = ("told", "partial", "family", "audit")
 DISCLOSURE_NAMES = {"told": "fault disclosed", "partial": "fault undisclosed", "family": "fault type only", "audit": "open audit"}

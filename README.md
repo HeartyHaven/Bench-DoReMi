@@ -73,14 +73,18 @@ weight edits, or to run the experiments again, see [docs/reproducing.md](docs/re
 
 ## What is in the benchmark
 
-- **104 tasks.** 57 models with a training fault (backdoor, shortcut, missing class, missing subgroup, flipped labels),
-  13 deployment cases (11 faults and 2 healthy controls), and 34 very small MLPs. `python -m doremi tasks` lists them.
+- **65 faulty domain models.** 54 have a training fault (8 backdoors, 8 flipped labels, 4 shortcuts, 10 missing
+  subgroups, 24 missing classes) and come from 10 public datasets in 7 domains and 3 modalities. 11 have a deployment
+  fault. Two healthy models serve as controls. `python -m doremi tasks` lists them.
+- **Two experiments.** The main evaluation runs 7 LLMs on 23 tasks: 20 of the 54 models and 3 image tasks built later
+  in the same way. The information study runs them on 6 tasks under 30 conditions.
 - **What the LLM gets** is set by three options: labelled examples (`--P P1` none, `P2` 5, `P3` 100), tools (`--A A1`
   read weights, `A2` write code, `A3-10/25/50` also run the model), and whether the fault is described
   (`--disclosure told` or `partial`). The default is `P1`, `A2`, `told`, the setting of the main evaluation.
 - **A run passes** when the edit removes at least half of the fault and does not hurt the rest of the model's behaviour.
-- **The paper's runs** are all published. The dataset holds the 1,583 conversations between the LLMs and the sandbox, and
-  the weight edit each one produced.
+- **The paper's runs** are all published: 161 of the main evaluation, 1,244 of the information study, and 43 on small
+  networks (decoy-unit check and prompting baseline). The dataset holds each conversation between the LLM and the
+  sandbox, and the weight edit it produced.
 
 ## More
 

@@ -117,10 +117,9 @@ def task_index():
 
 
 def resolve_tasks(spec: str) -> list[str]:
-    """A comma-separated list of task ids, or a named set: main | info | training | deployment | small_mlp | all."""
+    """A comma-separated list of task ids, or a named set: main | info | benchmark | bank | later | deployment | small | all."""
+    from .hub import SETS as named
     idx = task_index()
-    named = {"main": lambda r: r["main_evaluation"], "info": lambda r: r["information_study"], "training": lambda r: r["source"] == "training",
-             "deployment": lambda r: r["source"] == "deployment", "small_mlp": lambda r: r["source"] == "small_mlp", "all": lambda r: True}
     if spec in named:
         if not idx:
             raise FileNotFoundError(f"{paths.data_root()}/tasks.json not found: download the benchmark first (python -m doremi download)")
